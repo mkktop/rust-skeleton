@@ -1,0 +1,88 @@
+name: Windows signed release
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '签名并发布到 R2（请从版本标签运行）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  UPDATE_BASE_URL: ${{ vars.UPDATE_BASE_URL }}
+  TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+
+jobs:
+  package:
+    runs-on: windows-latest
+    environment: signing
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - id: validate
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Choose a vX.Y.Z tag' }
+          npm run release:plan -- --tag "$env:GITHUB_REF_NAME"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "version=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_OUTPUT
+      - run: rustup component add rustfmt clippy
+      - run: npm run test:create --if-present
+      - run: npm run test:release
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Build and sign
+        run: npm run release:prepare -- --tag "$env:GITHUB_REF_NAME"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64-${{ steps.validate.outputs.version }}
+          path: target/updates/${{ steps.validate.outputs.version }}/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish:
+    needs: package
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && vars.R2_AUTO_PUBLISH == 'true')
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64-${{ needs.package.outputs.version }}
+          path: target/updates/${{ needs.package.outputs.version }}
+      - name: Verify the downloaded package and publish to R2
+        run: npm run release:publish -- --tag "$env:GITHUB_REF_NAME"
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

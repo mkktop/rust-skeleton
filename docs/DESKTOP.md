@@ -1,0 +1,26 @@
+# 可选桌面模块
+
+在 src-tauri/Cargo.toml 的 [features] 区域修改 default 列表，重新构建即可生效。空列表保留设置、日志写入和更新机制，关闭全部可选模块。Web 预览只运行前端功能，桌面模块需要运行 npm run dev。
+
+| Cargo feature | 作用 |
+| --- | --- |
+| tray | 标题栏按钮将窗口隐藏到系统托盘。左键恢复，右键选择显示或退出。窗口关闭按钮保持正常退出 |
+| single-instance | 后续实例唤起首个窗口。不同应用须使用独立应用标识 |
+| autostart | 在设置页手动切换当前系统用户的登录启动项。建议在安装后的正式版启用，移除模块前先关闭启动项 |
+| shortcut | 在设置中启用 Ctrl + Shift + Space 唤起主窗口。不同应用同时使用该快捷键时可能冲突 |
+| window-state | 恢复窗口位置、大小和最大化状态，不持久化隐藏状态 |
+| drop-files | 由系统文件选择器或窗口拖放事件提供路径。界面只取得编号、名称和元数据，最多 64 个普通文件 |
+| tasks | 自动启用 drop-files。选择文件后手动启动行数统计，同时处理两个文件。按 LF 计算，末尾无 LF 的非空行也计入。支持取消排队、取消处理和重试 |
+| notifications | 在设置中发送测试通知，配合 tasks 可启用任务结束通知。能否显示取决于安装状态和系统通知设置 |
+| sqlite | 自动启用 tasks。应用本地数据目录的 tasks.sqlite3 只保留最近 50 次成功统计的时间、字节数和行数 |
+| log-viewer | 查看最近日志文件末尾最多 64 KiB 和 200 行，可筛选与刷新 |
+
+关闭应用会终止未完成的任务，任务队列不跨进程恢复。设置页的恢复默认值会重置快捷键和任务通知偏好，系统登录启动项单独管理。
+
+## 维护位置
+
+- src-tauri/src/desktop.rs 负责系统插件和窗口行为，src-tauri/src/files.rs 负责文件队列、后台工作线程和 SQLite 摘要。纯 Rust 处理逻辑位于 crates/app-core/src/file_scan.rs。
+- frontend/src/features/desktop 按 Rust 报告的模块状态显示控制项。文件事件只给主窗口开放监听与取消监听权限。
+- 新增业务处理时可替换 scan 函数，按块报告进度并在收到取消信号时及时返回。耗时计算放到工作线程，避免占用界面线程。
+
+相关文档包括 [Tauri 系统托盘](https://v2.tauri.app/learn/system-tray/)、[单实例](https://v2.tauri.app/plugin/single-instance/)、[窗口状态](https://v2.tauri.app/plugin/window-state/)、[登录启动](https://v2.tauri.app/plugin/autostart/)、[全局快捷键](https://v2.tauri.app/plugin/global-shortcut/)和[通知](https://v2.tauri.app/plugin/notification/)。

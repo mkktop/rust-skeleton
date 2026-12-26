@@ -1,0 +1,43 @@
+[package]
+name = "rust-skeleton"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["tray", "single-instance", "autostart", "shortcut", "window-state", "drop-files", "tasks", "notifications", "sqlite", "log-viewer"]
+tray = ["tauri/tray-icon"]
+single-instance = ["dep:tauri-plugin-single-instance"]
+autostart = ["dep:tauri-plugin-autostart"]
+shortcut = ["dep:tauri-plugin-global-shortcut"]
+window-state = ["dep:tauri-plugin-window-state"]
+drop-files = ["dep:rfd"]
+tasks = ["drop-files", "app-core/file-scan"]
+notifications = ["dep:tauri-plugin-notification"]
+sqlite = ["tasks", "dep:rusqlite"]
+log-viewer = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+app-core = { path = "../crates/app-core" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false }
+serde_json = "1"
+tempfile = "3"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = "0.3"
+tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-autostart = { version = "2", optional = true }
+tauri-plugin-global-shortcut = { version = "2", optional = true }
+tauri-plugin-window-state = { version = "2", optional = true }
+tauri-plugin-notification = { version = "2", optional = true }
+rusqlite = { version = "0.37", features = ["bundled"], optional = true }
+rfd = { version = "0.17", optional = true }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

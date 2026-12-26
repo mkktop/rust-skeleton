@@ -1,0 +1,279 @@
+#[cfg(any(
+    feature = "tray",
+    feature = "shortcut",
+    feature = "autostart",
+    feature = "notifications",
+    feature = "log-viewer"
+))]
+use crate::commands::CommandError;
+#[cfg(any(
+    feature = "single-instance",
+    feature = "tray",
+    feature = "shortcut",
+    all(feature = "tasks", feature = "notifications")
+))]
+use tauri::Manager;
+use tauri::{AppHandle, Builder, Wry};
+#[cfg(feature = "autostart")]
+use tauri_plugin_autostart::ManagerExt;
+
+pub fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
+    // The single-instance plugin must run before other plugins.
+    #[cfg(feature = "single-instance")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    #[cfg(feature = "window-state")]
+    let builder = {
+        use tauri_plugin_window_state::{Builder, StateFlags};
+        builder.plugin(
+            Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
+    };
+    #[cfg(feature = "autostart")]
+    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().build());
+    #[cfg(feature = "shortcut")]
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, _, event| {
+                if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                    show(app);
+                }
+            })
+            .build(),
+    );
+    #[cfg(feature = "notifications")]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    builder
+}
+
+#[cfg(any(feature = "single-instance", feature = "tray", feature = "shortcut"))]
+fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+pub fn setup(_app: &AppHandle) {
+    #[cfg(feature = "tray")]
+    if let Err(err) = build_tray(_app) {
+        tracing::warn!(%err, "tray unavailable");
+    }
+    #[cfg(feature = "shortcut")]
+    if preferences(_app).shortcut && shortcut(_app, true).is_err() {
+        tracing::warn!("global shortcut unavailable");
+    }
+}
+
+#[cfg(any(
+    feature = "shortcut",
+    all(feature = "tasks", feature = "notifications")
+))]
+pub fn preferences(app: &AppHandle) -> crate::platform::settings::Preferences {
+    use crate::platform::{LocalData, settings};
+    if let Some(path) = app.state::<LocalData>().settings_file.as_ref()
+        && let Ok(settings::ReadResult::Ready(p)) = settings::read(path)
+    {
+        return p;
+    }
+    settings::Preferences::default()
+}
+
+#[cfg(feature = "tray")]
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::{
+        menu::{Menu, MenuItem},
+        tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    };
+    let open = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut icon = TrayIconBuilder::with_id("main")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip(&app.package_info().name)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show(app),
+            "exit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                show(tray.app_handle());
+            }
+        });
+    if let Some(image) = app.default_window_icon() {
+        icon = icon.icon(image.clone());
+    }
+    icon.build(app)?;
+    Ok(())
+}
+
+#[cfg(feature = "tray")]
+#[tauri::command]
+pub fn hide_to_tray(app: AppHandle, window: tauri::WebviewWindow) -> Result<(), CommandError> {
+    if app.tray_by_id("main").is_some() && window.hide().is_ok() {
+        return Ok(());
+    }
+    Err(CommandError {
+        code: "TRAY_UNAVAILABLE",
+        message: "托盘不可用，窗口保持打开。",
+    })
+}
+
+#[cfg(feature = "shortcut")]
+const SHORTCUT: &str = "Ctrl+Shift+Space";
+
+#[cfg(feature = "shortcut")]
+pub fn shortcut_active(app: &AppHandle) -> bool {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    app.global_shortcut().is_registered(SHORTCUT)
+}
+
+#[cfg(feature = "shortcut")]
+pub fn shortcut(app: &AppHandle, enabled: bool) -> Result<bool, CommandError> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let keys = app.global_shortcut();
+    let previous = keys.is_registered(SHORTCUT);
+    if enabled != previous {
+        let result = if enabled {
+            keys.register(SHORTCUT)
+        } else {
+            keys.unregister(SHORTCUT)
+        };
+        result.map_err(|_| CommandError {
+            code: "SHORTCUT_FAILED",
+            message: "快捷键切换失败，请检查 Ctrl+Shift+Space 是否已被占用。",
+        })?;
+    }
+    Ok(previous)
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopInfo {
+    tray: bool,
+    single_instance: bool,
+    window_state: bool,
+    autostart: Option<bool>,
+    shortcut: bool,
+    drop_files: bool,
+    tasks: bool,
+    sqlite: bool,
+    notifications: bool,
+    log_viewer: bool,
+}
+
+#[tauri::command]
+pub fn desktop_info(_app: AppHandle) -> DesktopInfo {
+    #[cfg(feature = "autostart")]
+    let autostart = _app.autolaunch().is_enabled().ok();
+    #[cfg(not(feature = "autostart"))]
+    let autostart = None;
+    #[cfg(feature = "tray")]
+    let tray = _app.tray_by_id("main").is_some();
+    #[cfg(not(feature = "tray"))]
+    let tray = false;
+    DesktopInfo {
+        tray,
+        single_instance: cfg!(feature = "single-instance"),
+        window_state: cfg!(feature = "window-state"),
+        autostart,
+        shortcut: cfg!(feature = "shortcut"),
+        drop_files: cfg!(feature = "drop-files"),
+        tasks: cfg!(feature = "tasks"),
+        sqlite: cfg!(feature = "sqlite"),
+        notifications: cfg!(feature = "notifications"),
+        log_viewer: cfg!(feature = "log-viewer"),
+    }
+}
+
+#[cfg(feature = "autostart")]
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, CommandError> {
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    result
+        .and_then(|_| manager.is_enabled())
+        .map_err(|_| CommandError {
+            code: "AUTOSTART_FAILED",
+            message: "修改开机自启动失败，请检查系统权限。",
+        })
+}
+
+#[cfg(feature = "notifications")]
+pub fn notify(app: &AppHandle, body: &str) -> Result<(), CommandError> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(&app.package_info().name)
+        .body(body)
+        .show()
+        .map_err(|_| CommandError {
+            code: "NOTIFY_FAILED",
+            message: "通知发送失败，请检查系统通知权限。",
+        })
+}
+
+#[cfg(feature = "notifications")]
+#[tauri::command]
+pub fn test_notification(app: AppHandle) -> Result<(), CommandError> {
+    notify(&app, "桌面通知测试成功")
+}
+
+#[cfg(feature = "log-viewer")]
+#[tauri::command]
+pub async fn recent_logs(
+    data: tauri::State<'_, crate::platform::LocalData>,
+) -> Result<Vec<String>, CommandError> {
+    use std::io::{Read, Seek, SeekFrom};
+    let failure = || CommandError {
+        code: "LOG_READ",
+        message: "暂时无法读取日志，请稍后重试。",
+    };
+    let dir = data.log_dir.as_ref().ok_or_else(failure)?;
+    let latest = std::fs::read_dir(dir)
+        .map_err(|_| failure())?
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()))
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("desktop.") && name.ends_with(".log")
+        })
+        .map(|e| e.path())
+        .max();
+    let Some(path) = latest else {
+        return Ok(Vec::new());
+    };
+    let mut file = std::fs::File::open(path).map_err(|_| failure())?;
+    let offset = file
+        .metadata()
+        .map_err(|_| failure())?
+        .len()
+        .saturating_sub(65536);
+    file.seek(SeekFrom::Start(offset)).map_err(|_| failure())?;
+    let mut bytes = Vec::new();
+    file.take(65536)
+        .read_to_end(&mut bytes)
+        .map_err(|_| failure())?;
+    Ok(String::from_utf8_lossy(&bytes)
+        .lines()
+        .rev()
+        .take(200)
+        .map(str::to_owned)
+        .collect())
+}

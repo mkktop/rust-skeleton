@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { Channel, invoke } from '@tauri-apps/api/core'
+import { errorMessage, preview } from '../../shared/desktop'
+import type { SettingsInfo, Preferences } from '../settings/api'
+
+const props = defineProps<{ info: SettingsInfo; busy: boolean }>()
+const emit = defineEmits<{
+  update: [patch: Partial<Preferences>]
+  available: [version: string]
+}>()
+
+type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'installing' | 'failed'
+interface Release { version: string; notes?: string }
+interface Progress { received: number; total: number | null }
+
+const phase = ref<Phase>('idle')
+const release = ref<Release>()
+const progress = ref<Progress>({ received: 0, total: null })
+const error = ref('')
+const working = computed(() => ['checking', 'downloading', 'installing'].includes(phase.value))
+const action = computed(() => ({
+  idle: '检查更新', checking: '正在检查…', current: '再次检查', available: '下载更新',
+  downloading: '正在下载…', verified: '退出并安装', installing: '正在安装…', failed: '重新检查',
+})[phase.value])
+
+async function proceed() {
+  if (working.value || !props.info.updatesEnabled) return
+  error.value = ''
+  try {
+    if (phase.value === 'verified' && release.value) {
+      phase.value = 'installing'
+      await invoke('install_update', { version: release.value.version })
+    } else if (phase.value === 'available' && release.value) {
+      phase.value = 'downloading'
+      progress.value = { received: 0, total: null }
+      const channel = new Channel<Progress>()
+      channel.onmessage = value => { progress.value = value }
+      await invoke('download_update', { version: release.value.version, progress: channel })
+      phase.value = 'verified'
+    } else {
+      phase.value = 'checking'
+      release.value = await invoke<Release | null>('check_update') ?? undefined
+      phase.value = release.value ? 'available' : 'current'
+      emit('available', release.value?.version ?? '')
+    }
+  } catch (cause) {
+    error.value = errorMessage(cause)
+    phase.value = 'failed'
+    release.value = undefined
+    emit('available', '')
+  }
+}
+
+onMounted(() => {
+  if (props.info.preferences.checkOnStartup) void proceed()
+})
+</script>
+
+<template>
+  <section v-if="!preview" class="updates" aria-label="应用更新">
+    <div class="line">
+      <h2>应用更新 <small>v{{ info.version }}</small></h2>
+      <button v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
+      <span v-else>此构建未配置更新源</span>
+    </div>
+    <template v-if="info.updatesEnabled">
+      <div aria-live="polite">
+        <p v-if="error" role="alert">{{ error }}</p>
+        <p v-if="phase === 'current'">已是最新版本</p>
+        <p v-if="release">新版本 v{{ release.version }}</p>
+        <p v-if="release?.notes" class="notes">{{ release.notes }}</p>
+        <div v-if="phase === 'downloading'" class="line">
+          <progress :value="progress.total ? progress.received : undefined" :max="progress.total || 1"></progress>
+          {{ (progress.received / 1048576).toFixed(1) }} MiB
+        </div>
+        <p v-if="phase === 'verified'">签名验证通过。安装会关闭应用，请先保存正在处理的内容。</p>
+      </div>
+      <label>
+        <input type="checkbox" :checked="info.preferences.checkOnStartup" :disabled="busy"
+          @click.prevent="emit('update', { checkOnStartup: !info.preferences.checkOnStartup })">
+        启动时自动检查更新
+      </label>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.updates { padding: 16px 22px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); }
+.line, label { display: flex; align-items: center; gap: 10px; }
+.line { justify-content: space-between; }
+h2 { margin: 0; font-size: 16px; }
+span, small, label, .notes { color: var(--muted); font-size: 13px; font-weight: normal; }
+small { margin-left: 6px; }
+button { color: var(--accent); background: var(--hover); }
+label { margin-top: 12px; width: fit-content; cursor: pointer; }
+input, progress { accent-color: var(--accent); margin: 0; }
+progress { flex: 1; }
+p { margin: 10px 0; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+</style>
