@@ -5,7 +5,7 @@
 <h1 align="center">Rust Skeleton</h1>
 
 <p align="center">
-  <strong>用 Vue 构建界面，用 Rust 处理本地任务，打包成一个 Windows 桌面应用。</strong>
+  <strong>用 Tauri、Vue 和 Rust 创建自己的 Windows 桌面应用。</strong>
 </p>
 
 <p align="center">
@@ -30,54 +30,62 @@
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
+用桌面向导或命令行生成独立的 **Windows x64** 应用。从 13 个桌面模块中选出需要的功能，设置图标、主题和启动页。生成的项目有自己的源码、应用标识、配置目录和发布脚本，可以独立维护。
+
 <p align="center">
-  <a href="docs/images/text-stats.png"><img src="docs/images/text-stats.png" width="48%" alt="文本统计示例，实时显示字符数、行数和 UTF-8 字节数"></a>
-  <a href="docs/images/file-tasks.png"><img src="docs/images/file-tasks.png" width="48%" alt="文件工作台，显示拖放区域、任务结果和 SQLite 历史记录"></a>
+  <a href="docs/images/wizard.png"><img src="docs/images/wizard.png" width="760" alt="新建项目向导的品牌外观页，左侧选择图标和主题色，右侧实时预览批处理工具的启动页"></a>
 </p>
-
-Rust Skeleton 是一个面向 **Windows x64** 的 Tauri 桌面应用模板，适合文件处理工具、常驻托盘的小程序和本地数据工作台。生成器会创建一份独立源码，应用有自己的标识、配置目录、版本号和更新地址，可以单独维护和发布。
-
-- **按需选择桌面功能**。从单实例、窗口记忆等 13 个模块中选择需要的组合。关闭模块后，对应的系统命令和界面入口也会移除。
-- **把耗时工作交给 Rust**。文件工作台演示了如何分块读取文件、报告进度、取消和重试任务。Vue 只接收文件信息和结果。
-- **从本地打包到在线更新**。先生成 NSIS 安装包。需要在线更新时，接入 Tauri 签名和 Cloudflare R2，使用同一套脚本在本机或 GitHub Actions 发布。
 
 ## 快速开始
 
-在 Windows 上准备 Git、Node.js 22.12+（含 npm）、Rust stable MSVC、Visual Studio C++ 生成工具和 WebView2。缺少组件时可参考 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+在 Windows 上准备 Git、Node.js 22.12+（含 npm）、Rust stable MSVC、Visual Studio C++ 生成工具和 WebView2。缺少组件时请参阅 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+
+在 PowerShell 中下载模板并安装依赖。
 
 ```powershell
 git clone https://github.com/mkktop/rust-skeleton.git
 cd rust-skeleton
 npm ci
-npm run dev
 ```
 
-开发版默认打开「新建项目」。要试用示例，切换到「文本统计」，把示例内容替换为 `你好 Rust`，应看到 **7 个字符、1 行、11 个 UTF-8 字节**。也可以把文本文件拖入窗口，点击「统计行数」，在「最近记录」查看结果。
+- **想先看界面**，运行 `npm run dev` 打开[桌面向导](#桌面向导)，也可以直接试用[内置示例](#内置示例)。
+- **想直接生成项目**，在当前目录运行 `npm run create`，按提示填写，或复制下方的[命令行示例](#命令行)。
+- **只想改前端**，运行 `npm run web`。浏览器预览与桌面开发共用端口 `1420`，切换前请先停止当前进程。浏览器使用模拟数据，创建项目、托盘、文件任务和更新需要在桌面端验证。
 
-只想调整界面时，按 `Ctrl+C` 结束桌面开发进程，再运行 `npm run web`。两种模式共用端口 `1420`。浏览器预览使用模拟数据，托盘、文件任务和更新需要在桌面窗口中验证。
+> 创建项目、开发和本地打包都不需要 Cloudflare 账户或签名密钥。[在线更新](#构建与发布)可以等到应用准备分发时再配置。
 
 ## 创建独立项目
 
-**桌面向导**　运行 `npm run dev`，在「新建项目」中完成四步。
+### 桌面向导
 
-1. 填写项目名、应用名称、标识和版本，选择父目录。向导会自动创建同名子目录。
-2. 在「品牌外观」选择方形 PNG 或 SVG 图标，预览主题配色，填写启动页副标题或关闭启动页。生成后仍可[修改品牌设置](docs/BRANDING.md)。
-3. 从精简、推荐或全部模块开始，按需调整。选择 SQLite 会同时启用后台任务和文件拖放。可选择保留文本统计示例。
-4. 确认路径，按需启用 Git、填写 R2 公开更新目录或生成签名密钥。点击「生成项目」，复制启动命令，关闭模板开发程序释放端口，再在 PowerShell 中运行。
+在模板目录运行 `npm run dev`，打开「新建项目」。
 
-向导只生成本地源码，不自动安装依赖或发布。已有目录和密钥不会被覆盖。请单独备份 `$HOME/.tauri/<应用标识>.key` 和口令。向导仅在模板开发版开放，浏览器可预览布局，生成的新项目不包含向导和创建命令。
+1. **基本信息**　填写项目名、显示名称、唯一应用标识和版本。选择父目录，向导会在其中新建项目文件夹。
+2. **品牌外观**　选择方形 PNG 或 SVG，预览配色和启动页。生成后仍可[修改图标和主题](docs/BRANDING.md)。
+3. **功能模块**　选择「精简」「推荐」或「全部」，再按需调整。想参考完整的 Rust 与 Vue 调用示例，可以勾选保留「文本统计」。
+4. **生成配置**　核对路径，按需初始化 Git。暂时不用在线更新时，留空 R2 目录，点击「生成项目」。
 
-**命令行**
-
-在模板根目录执行 `npm run create`，按提示填写应用信息。也可以直接使用参数。下面的命令在模板旁创建一个带托盘、文件队列和 SQLite 历史记录的批处理工具。
+向导只生成源码。复制结果页的启动命令，在模板终端按 `Ctrl+C` 停止开发进程，再粘贴运行。假设新项目与模板同级，名为 `batch-tools`，从模板目录启动它的命令如下。
 
 ```powershell
-npm run create -- --name batch-tools --product "批处理工具" --id com.example.batchtools --modules "tray,single-instance,sqlite,log-viewer" --git
+cd ../batch-tools
+npm ci
+npm run dev
+```
+
+### 命令行
+
+已用向导创建项目？直接跳到[开发指南](#开发指南)。如果更习惯命令行，请在模板根目录执行以下示例。将 `com.example.batchtools` 换成自己的应用标识，并确保同级目录中没有 `batch-tools`。
+
+```powershell
+npm run create -- --name batch-tools --product "批处理工具" --id com.example.batchtools --accent jade --modules "tray,single-instance,sqlite,log-viewer" --git
 cd ../batch-tools
 npm run dev
 ```
 
-生成器会安装依赖、构建前端并检查 Rust 编译。新项目默认移除文本统计示例，启动时显示设置页。请将 `com.example.batchtools` 换成自己的应用标识，并使用尚不存在的目标目录。
+命令行默认安装依赖、构建前端并检查 Rust 编译。上例生成一个带托盘、单实例和日志查看器的应用。选择 `sqlite` 会自动启用后台任务和文件拖放，启动后打开「文件工作台」即可处理文件。
+
+**首次启动看到设置页是正常的。** 新项目默认移除文本统计示例和创建向导。注册[第一个业务页面](#添加第一个业务页面)后，它就会成为启动页。想保留文本统计示例，可在创建命令中加 `--example`。
 
 <details>
 <summary><strong>生成器参数与默认值</strong></summary>
@@ -94,13 +102,31 @@ npm run dev
 | `--r2-url` · `--keygen` | 写入公开 HTTPS 更新目录。提供目录后可同时生成独立的签名密钥 |
 | `--git` · `--skip-check` | 初始化本地 Git 仓库，或跳过依赖安装与编译检查 |
 
-运行 `npm run create -- --help` 查看完整语法。创建失败时会保留现场，检查目标目录后再使用新路径重试。
+运行 `npm run create -- --help` 查看完整语法。生成器不会覆盖已有目录或密钥。若启用密钥生成，请分别备份 `$HOME/.tauri/<应用标识>.key` 和口令。
 
 </details>
 
+## 内置示例
+
+在模板目录运行 `npm run dev`，可以直接试用两个示例。以下截图使用界面测试数据。
+
+<p align="center">
+  <a href="docs/images/text-stats.png"><img src="docs/images/text-stats.png" width="48%" alt="文本统计示例，实时显示字符数、行数和 UTF-8 字节数"></a>
+  <a href="docs/images/file-tasks.png"><img src="docs/images/file-tasks.png" width="48%" alt="文件工作台，显示拖放区域、任务结果和 SQLite 历史记录"></a>
+</p>
+
+- **文本统计**　输入 `你好 Rust`，应看到 7 个字符、1 行、11 个 UTF-8 字节。适合了解 Vue 如何调用 Rust 命令。
+- **文件工作台**　拖入文本文件，点击「统计行数」。Rust 分块读取文件，界面显示进度，可取消或重试。处理成功后在「最近记录」查看结果。
+
 ## 桌面模块
 
-模板本身开启全部模块，方便试用。生成的应用默认只启用 **单实例、窗口记忆和日志查看器**。在新项目的 [Cargo.toml](src-tauri/Cargo.toml) 中修改 `[features]` 下的 `default` 列表，重新构建即可调整。
+模板开发版启用全部 13 个模块。生成新项目时，可以从三种预设开始。
+
+- **精简**（`--modules none`）保留主题、设置、日志写入和更新机制，适合从空白页面开始。
+- **推荐**（默认）启用单实例、窗口记忆和日志查看器。
+- **全部**（`--modules all`）启用下表所有模块。
+
+也可用 `--modules` 指定组合。生成后，在新项目的 [src-tauri/Cargo.toml](src-tauri/Cargo.toml) 中修改 `[features]` 下的 `default` 列表并重新构建。
 
 | 场景 | Cargo feature | 功能 |
 | --- | --- | --- |
@@ -108,7 +134,7 @@ npm run dev
 | 常驻工具 | `tray` · `autostart` · `shortcut` | 隐藏到托盘、登录启动、全局快捷键唤起 |
 | 文件处理 | `drop-files` · `tasks` | 拖放或选择文件，排队处理，查看进度、取消和重试 |
 | 任务结果 | `notifications` · `sqlite` | 任务完成通知，在本机保留最近 50 条成功记录 |
-| 故障排查 | `log-viewer` | 查看、筛选和刷新最近日志 |
+| 故障排查 | `log-viewer` | 按级别和关键词筛选最近日志，复制单条或全部匹配结果 |
 | 设置备份 | `settings-transfer` | 通过系统文件对话框导入和导出 JSON 偏好 |
 | 服务接入 | `http-client` · `credentials` | 测试 HTTPS 服务连接，使用 Windows 凭据管理器保存访问令牌 |
 
@@ -116,7 +142,7 @@ npm run dev
 
 正式版异常退出后，下次启动会自动进入[安全模式](docs/RELIABILITY.md)。也可以用 `--safe-mode` 手动启动。在恢复页或「设置 → 更新与诊断 → 运行诊断」导出本地 JSON 报告，保留原设置。报告不包含原始日志和输入内容。
 
-`sqlite` 自动启用 `tasks`，后者会启用 `drop-files`。即使选择 `--modules none`，应用仍保留主题、设置、日志写入和更新机制。详见[桌面模块说明](docs/DESKTOP.md)。
+`sqlite` 自动启用 `tasks`，后者会启用 `drop-files`。详见[桌面模块说明](docs/DESKTOP.md)。
 
 ## 开发指南
 
@@ -139,7 +165,7 @@ flowchart LR
 3. 在 [api.ts](frontend/src/features/text_stats/api.ts) 封装调用，让 [Vue 页面](frontend/src/features/text_stats/TextStats.vue) 使用类型明确的结果。
 4. 在 [pages.ts](frontend/src/app/pages.ts) 注册标题、图标和组件。应用框架自动显示页面标题。第一项是启动页，列表为空时打开设置。
 
-新项目自带[通用界面组件](docs/UI.md)。可以从可筛选的分页表格示例开始，复用表单、开关、确认框、右键菜单和操作提示。上方截图使用集成测试中的示例数据。
+新项目自带[通用界面组件](docs/UI.md)。可以从可筛选的分页表格示例开始，复用表单、开关、确认框、右键菜单和操作提示。
 
 更多设计细节见[架构与目录说明](ARCHITECTURE.md)。如果要开发批处理工具，可以从 [file_scan.rs](crates/app-core/src/file_scan.rs) 替换逐块处理逻辑，复用[任务队列](src-tauri/src/files.rs)。
 
@@ -155,6 +181,8 @@ flowchart LR
 
 ## 构建与发布
 
+在生成的项目根目录运行命令。**只需本地安装包时，执行 `npm run build` 即可。** 普通安装包未绑定更新源。
+
 | 目标 | 命令 | 结果 |
 | --- | --- | --- |
 | 本地试装 | `npm run build` | 生成普通 NSIS 安装包，位于 `target/release/bundle/nsis/` |
@@ -163,9 +191,9 @@ flowchart LR
 | 复验产物 | `npm run release:verify` | 用公钥验证安装包、版本及本机下载流程 |
 | 发布到 R2 | `npm run release:publish` | 上传已验签的安装包，公网回读通过后切换更新清单 |
 
-普通构建未绑定更新源。希望首批用户日后能在应用内升级，请先完成 [R2 与签名配置](docs/R2-UPDATES.md)，再分发签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与 Windows Authenticode 代码签名各自独立。
+需要在线更新时，先为每个应用配置[独立的 R2 目录和签名密钥](docs/R2-UPDATES.md)，再分发首个签名安装包。普通安装包的用户需要手动安装一次签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与 Windows Authenticode 代码签名各自独立。
 
-下一次发布时，可以先预览补丁版本，再同步版本号和 [CHANGELOG.md](CHANGELOG.md)。以下命令只在本地操作。
+首次发布前，用两个版本在测试机上验证下载、安装和设置保留。以下命令先预览补丁版本，再更新版本号和 [CHANGELOG.md](CHANGELOG.md)，最后在本地构建签名包。上传需要单独执行 `npm run release:publish`。
 
 ```powershell
 npm run release:plan -- patch --notes "修复任务重试时的进度显示"

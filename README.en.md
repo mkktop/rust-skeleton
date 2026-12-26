@@ -5,7 +5,7 @@
 <h1 align="center">Rust Skeleton</h1>
 
 <p align="center">
-  <strong>Build a Windows desktop app with a Vue interface and a local Rust core.</strong>
+  <strong>Build a Windows desktop app with Tauri, Vue and Rust.</strong>
 </p>
 
 <p align="center">
@@ -30,56 +30,64 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+Generate a standalone **Windows x64** app from a desktop wizard or the command line. Choose from 13 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
+
 <p align="center">
-  <a href="docs/images/text-stats.png"><img src="docs/images/text-stats.png" width="48%" alt="Text analysis showing character, line and UTF-8 byte counts"></a>
-  <a href="docs/images/file-tasks.png"><img src="docs/images/file-tasks.png" width="48%" alt="File drop zone with a completed task and recent SQLite results"></a>
+  <a href="docs/images/wizard-en.png"><img src="docs/images/wizard-en.png" width="760" alt="New project wizard showing icon and accent controls alongside a live preview of the Batch Tools splash screen"></a>
 </p>
-
-Rust Skeleton is a Tauri starter for **Windows x64** desktop utilities, file processors and tray apps. The generator creates a standalone source tree with its own application ID, settings, version history and optional update URL. Each app can ship on its own schedule.
-
-- **Choose your desktop features.** Select from 13 Cargo features. The binary registers the commands you enable, and Vue shows the corresponding controls.
-- **Run file tasks in Rust.** The sample file queue reads in chunks, reports progress and supports cancellation and retries. Only metadata and results cross into the UI.
-- **Ship an installer and updates.** Build an NSIS installer locally. Add Tauri signatures and Cloudflare R2 when you need in-app updates, using the same release scripts locally and in GitHub Actions.
-
-The UI defaults to Simplified Chinese. To switch to English, open **设置 → 常规 → 界面语言** and select **English**. The detailed guides are in Simplified Chinese.
 
 ## Quick start
 
-On Windows, install Git, Node.js 22.12+ with npm, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools and WebView2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for setup instructions.
+On Windows, install Git, Node.js 22.12+ with npm, Rust stable MSVC, Visual Studio C++ Build Tools and WebView2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for setup instructions.
+
+Clone the repository and install dependencies in PowerShell.
 
 ```powershell
 git clone https://github.com/mkktop/rust-skeleton.git
 cd rust-skeleton
 npm ci
-npm run dev
 ```
 
-The dev app opens on **New project**. Select **Text analysis** and replace the sample text with `你好 Rust`. The dashboard should show **7 characters, 1 line and 11 UTF-8 bytes**. To try a file task, drop a text file onto the window and select **统计行数** (count lines). The result appears under **最近记录** (recent results).
+- **Explore the UI** with `npm run dev`. Open the [desktop wizard](#desktop-wizard) or try the [built-in examples](#built-in-examples).
+- **Generate a project** with `npm run create`. Follow the prompts or copy the [command-line example](#command-line).
+- **Work on the frontend** with `npm run web`. Stop the desktop dev process first because both modes use port `1420`. The browser uses mock data. Test project creation, tray behavior, file tasks and updates in the desktop app.
 
-For browser-only UI work, stop the desktop process with `Ctrl+C` and run `npm run web`. Both modes use port `1420`. The browser preview uses mock data. Test tray behavior, file tasks and updates in the desktop window.
+> You can generate, develop and package an app locally without a Cloudflare account or signing keys. Configure [in-app updates](#build-and-release) when you are ready to distribute it.
+
+The UI starts in Simplified Chinese. Select **设置 → 常规 → 界面语言 → English** to switch languages. The interactive CLI prompts and detailed guides are in Simplified Chinese.
 
 ## Create an app
 
-**Desktop wizard**　Run `npm run dev` and open **New project**.
+### Desktop wizard
 
-1. Enter a project name, display name, identifier and version. Pick the parent folder for the new project directory.
-2. Under **Brand**, choose a square PNG or SVG icon, preview accent colors, add a tagline or disable the splash screen. You can [adjust branding](docs/BRANDING.md) later.
-3. Choose a preset and adjust the modules. SQLite history automatically includes background jobs and file drop. You can also keep the text analysis example.
-4. Review the path, optionally initialize Git, configure a public R2 directory and generate a signing key. Select **Create project**, copy the startup commands, stop the template dev app to free its port, then run the commands in PowerShell.
+Run `npm run dev` in the template directory and open **New project**.
 
-The wizard generates local source files and leaves dependency installation and publishing to you. It preserves existing directories and keys. Back up `$HOME/.tauri/<identifier>.key` and its password separately. Project creation is available in the template desktop dev app. Browser mode previews the layout. Generated apps omit the wizard and its native commands.
+1. **Project** — Enter a project name, display name, unique application ID and version. Pick a parent folder for the new project directory.
+2. **Brand** — Choose a square PNG or SVG, then preview the accent color and splash screen. You can [change the branding](docs/BRANDING.md) later.
+3. **Modules** — Start with Minimal, Recommended or All. Keep the text analysis example if you want a working reference for calling Rust from Vue.
+4. **Create** — Check the output path and optionally initialize Git. Leave the R2 directory blank to defer updates, then select **Create project**.
 
-**Command line**
-
-Run `npm run create` in the template root for an interactive setup, or pass options directly. This example creates a sibling project with a system tray, single-instance behavior, a file queue and SQLite history.
+The wizard generates source files only. Copy the startup commands from the result screen, stop the template process with `Ctrl+C`, then paste and run the commands. For a sibling project named `batch-tools`, run the following from the template directory.
 
 ```powershell
-npm run create -- --name batch-tools --product "Batch Tools" --id com.example.batchtools --modules "tray,single-instance,sqlite,log-viewer" --git
+cd ../batch-tools
+npm ci
+npm run dev
+```
+
+### Command line
+
+Already used the wizard? Skip to [Development](#development). To create an app from the terminal instead, run the following in the template root. Replace `com.example.batchtools` with your own ID and make sure the sibling directory `batch-tools` does not exist.
+
+```powershell
+npm run create -- --name batch-tools --product "Batch Tools" --id com.example.batchtools --accent jade --modules "tray,single-instance,sqlite,log-viewer" --git
 cd ../batch-tools
 npm run dev
 ```
 
-The generator installs dependencies, builds the frontend and checks the Rust workspace. By default, it removes the text analysis example, so the app opens on Settings. Use a unique application ID in place of `com.example.batchtools` and choose a directory that does not exist yet.
+The CLI installs dependencies, builds the frontend and checks the Rust workspace. This example enables a system tray, single-instance behavior and a log viewer. Selecting `sqlite` also enables background jobs and file drop. Open **Files** to process a batch.
+
+**A new app opens on Settings by default.** Generated projects omit the wizard and, by default, the text analysis example. The [first page you register](#add-a-page) becomes the start page. Pass `--example` when creating the project to keep text analysis.
 
 <details>
 <summary><strong>Generator options and defaults</strong></summary>
@@ -96,13 +104,31 @@ The generator installs dependencies, builds the frontend and checks the Rust wor
 | `--r2-url` · `--keygen` | Set a public HTTPS update directory. With a URL set, optionally generate a dedicated signing key pair |
 | `--git` · `--skip-check` | Initialize a local Git repository or skip dependency installation and build checks |
 
-Use `npm run create -- --help` for the full syntax. If generation fails, inspect the partial project before retrying with a new path.
+Use `npm run create -- --help` for the full syntax. The generator preserves existing directories and keys. If you generate a key, back up `$HOME/.tauri/<identifier>.key` and its password separately.
 
 </details>
 
+## Built-in examples
+
+Run `npm run dev` from the template directory to try both examples. The screenshots show UI test data.
+
+<p align="center">
+  <a href="docs/images/text-stats.png"><img src="docs/images/text-stats.png" width="48%" alt="Text analysis showing character, line and UTF-8 byte counts"></a>
+  <a href="docs/images/file-tasks.png"><img src="docs/images/file-tasks.png" width="48%" alt="File drop zone with a completed task and recent SQLite results"></a>
+</p>
+
+- **Text analysis** — Enter `你好 Rust` to see 7 characters, 1 line and 11 UTF-8 bytes. Follow the example to see how Vue calls a Rust command.
+- **Files** — Drop text files onto the window and select **Count lines**. Rust reads files in chunks. Track progress, cancel or retry a job, then check **Recent results**.
+
 ## Desktop modules
 
-The demo enables all 13 modules. Generated apps default to **single instance, window state and log viewer**. Edit the `default` list under `[features]` in the generated project's [Cargo.toml](src-tauri/Cargo.toml) and rebuild to change the selection.
+The template enables all 13 modules. Choose a preset when generating your app.
+
+- **Minimal** (`--modules none`) keeps themes, preferences, logging and the updater.
+- **Recommended** (default) adds single instance, window state and a log viewer.
+- **All** (`--modules all`) enables every module below.
+
+Pass `--modules` to choose a custom set. To change it later, edit the `default` list under `[features]` in the generated app’s [src-tauri/Cargo.toml](src-tauri/Cargo.toml) and rebuild.
 
 | Area | Cargo features | Behavior |
 | --- | --- | --- |
@@ -110,7 +136,7 @@ The demo enables all 13 modules. Generated apps default to **single instance, wi
 | Background utilities | `tray` · `autostart` · `shortcut` | Hide to tray, start at login and recall the window with a global shortcut |
 | File processing | `drop-files` · `tasks` | Drop or select files, queue work, track progress, cancel and retry |
 | Task results | `notifications` · `sqlite` | Notify on completion and store the last 50 successful results locally |
-| Troubleshooting | `log-viewer` | Inspect, filter and refresh recent log entries |
+| Troubleshooting | `log-viewer` | Filter by level and keyword, then copy an entry or all matches |
 | Settings backup | `settings-transfer` | Import and export preferences as JSON using native file dialogs |
 | Service access | `http-client` · `credentials` | Test HTTPS connectivity and store access tokens in Windows Credential Manager |
 
@@ -118,7 +144,7 @@ See the [services guide](docs/SERVICES.md) for endpoint configuration, credentia
 
 Release builds enter [safe mode](docs/RELIABILITY.md) after an interrupted session. You can also launch with `--safe-mode`. Export a local JSON report from recovery or Settings → Updates & diagnostics → Diagnostics. The report excludes raw logs and user input, and your preferences stay intact.
 
-`sqlite` enables `tasks`, which enables `drop-files`. With `--modules none`, the app still includes themes, preferences, logging and the updater. See the [desktop module reference](docs/DESKTOP.md).
+`sqlite` enables `tasks`, which enables `drop-files`. See the [desktop module reference](docs/DESKTOP.md).
 
 ## Development
 
@@ -141,7 +167,7 @@ Follow the text analysis example from a pure Rust function to a working view.
 3. Wrap the call in [api.ts](frontend/src/features/text_stats/api.ts) and consume the typed result in the [Vue component](frontend/src/features/text_stats/TextStats.vue).
 4. Register the title, icon and component in [pages.ts](frontend/src/app/pages.ts). The shell displays the page title. The first entry opens on launch. An empty list opens Settings.
 
-Generated apps include [shared UI components](docs/UI.md). Start with the searchable table example and reuse the form controls, dialogs, context menus and feedback messages. The screenshots above use data from the UI test fixture.
+Generated apps include [shared UI components](docs/UI.md). Start with the searchable table example and reuse the form controls, dialogs, context menus and feedback messages.
 
 For a batch processor, replace the chunk processing logic in [file_scan.rs](crates/app-core/src/file_scan.rs) and reuse the [task queue](src-tauri/src/files.rs). The [architecture guide](ARCHITECTURE.md) covers module boundaries and the source layout.
 
@@ -157,6 +183,8 @@ For a batch processor, replace the chunk processing logic in [file_scan.rs](crat
 
 ## Build and release
 
+Run these commands in the generated project root. **For a local installer, run `npm run build` and stop there.** Standard installers have no update endpoint.
+
 | Goal | Command | Output |
 | --- | --- | --- |
 | Local installation | `npm run build` | NSIS installer in `target/release/bundle/nsis/` |
@@ -165,9 +193,9 @@ For a batch processor, replace the chunk processing logic in [file_scan.rs](crat
 | Verify again | `npm run release:verify` | Check the installer signature, version and local download with the public key |
 | Publish to R2 | `npm run release:publish` | Upload the verified installer and check it through the public URL before promoting the manifest |
 
-Standard builds have no update endpoint. For in-app updates, [configure R2 and signing](docs/R2-UPDATES.md) before distributing the first signed installer. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode.
+For in-app updates, [configure a separate R2 directory and signing key for each app](docs/R2-UPDATES.md) before distributing its first signed installer. Users of standard builds need to install that signed version manually once. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode.
 
-For a subsequent release, preview a patch bump, then update the version and [changelog](CHANGELOG.md) as part of the signed build. Both commands run locally.
+Before rollout, test an upgrade between two versions and confirm that preferences survive. These commands preview a patch bump, update the version and [changelog](CHANGELOG.md), then build a signed package locally. Upload separately with `npm run release:publish`.
 
 ```powershell
 npm run release:plan -- patch --notes "Fix progress when retrying a task"
