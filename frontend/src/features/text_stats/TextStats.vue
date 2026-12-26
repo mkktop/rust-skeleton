@@ -7,8 +7,8 @@ import { errorMessage } from '../../shared/desktop'
 import { analyzeText, type TextReport } from './api'
 
 const example = computed(() => locale.value === 'en'
-  ? 'Welcome to Rust Skeleton.\nType or paste text to see live statistics.\nAll processing stays on your device.'
-  : '欢迎使用 Rust Skeleton。\n输入或粘贴一段文字，统计结果会实时更新。\n所有内容仅在本机处理。')
+  ? 'Welcome to ' + document.title + '.\nType or paste text to see live statistics.\nAll processing stays on your device.'
+  : '欢迎使用 ' + document.title + '。\n输入或粘贴一段文字，统计结果会实时更新。\n所有内容仅在本机处理。')
 const text = ref(example.value)
 watch(example, (next, old) => { if (text.value === old) text.value = next })
 const previous = ref('')

@@ -4,6 +4,19 @@ export type Locale = 'zh-CN' | 'en'
 export const locale = ref<Locale>('zh-CN')
 
 const english = {
+  "界面发生异常，可在设置中导出诊断报告。": "An interface error occurred. You can export diagnostics in Settings.",
+  "诊断报告已保存": "Diagnostics saved",
+  "运行诊断": "Diagnostics",
+  "导出诊断报告": "Export report",
+  "本地 JSON 报告包含版本、系统类型、启动耗时和最近的异常类别，不含原始日志、路径或输入内容。": "The local JSON report lists the app version, platform, startup timing and recent fault categories. It excludes raw logs, paths and input.",
+  "无法导出报告，请选择新的 JSON 文件并检查目录权限。": "Choose a new JSON filename and check folder permissions.",
+  "启动失败": "Startup failed",
+  "安全模式": "Safe mode",
+  "上次运行未正常结束": "The last session ended unexpectedly",
+  "应用恢复": "App recovery",
+  "界面加载失败，请重新加载或使用 --safe-mode 启动。": "The interface could not load. Reload or launch with --safe-mode.",
+  "已暂时停用业务页面和桌面扩展，原有设置保持不变。正常关闭后，再次启动即可返回应用。": "Pages and desktop extensions are suspended. Your settings are unchanged. Close this window and start the app normally to return.",
+  "关闭安全模式": "Close safe mode",
   "设置": "Settings",
   "文件工作台": "Files",
   "运行日志": "Logs",

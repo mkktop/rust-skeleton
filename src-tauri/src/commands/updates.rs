@@ -1,7 +1,7 @@
 use super::CommandError;
 use serde::Serialize;
 use std::time::Duration;
-use tauri::{AppHandle, State, Url, async_runtime::Mutex, ipc::Channel};
+use tauri::{AppHandle, Manager, State, Url, async_runtime::Mutex, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub struct UpdateService {
@@ -80,14 +80,19 @@ pub async fn check_update(
         .ok_or_else(|| error("UPDATE_DISABLED", "当前版本未配置更新源。"))?;
     let mut slot = service.pending.try_lock().map_err(|_| busy())?;
     *slot = None;
+    let exit_app = app.clone();
     let updater = app
         .updater_builder()
+        .on_before_exit(move || {
+            exit_app.state::<crate::health::Health>().finish();
+            exit_app.cleanup_before_exit();
+        })
         .timeout(Duration::from_secs(15))
         .configure_client(|client| client.redirect(reqwest::redirect::Policy::none()))
         .build()
         .map_err(|_| error("UPDATE_CONFIG", "更新源配置无效。"))?;
-    let Some(mut release) = updater.check().await.map_err(|err| {
-        tracing::warn!(%err, "update check failed");
+    let Some(mut release) = updater.check().await.map_err(|_| {
+        tracing::warn!("update check failed");
         error("UPDATE_CHECK", "无法获取版本信息，请检查网络或稍后重试。")
     })?
     else {
@@ -132,8 +137,8 @@ pub async fn download_update(
             || {},
         )
         .await
-        .map_err(|err| {
-            tracing::warn!(%err, "update download or verification failed");
+        .map_err(|_| {
+            tracing::warn!("update download or verification failed");
             error(
                 "UPDATE_DOWNLOAD",
                 "下载或签名校验失败，未安装更新。请重新检查版本。",
@@ -154,8 +159,8 @@ pub async fn install_update(
         .filter(|p| p.release.version == version)
         .ok_or_else(stale)?;
     let bytes = pending.verified.as_ref().ok_or_else(stale)?;
-    pending.release.install(bytes).map_err(|err| {
-        tracing::error!(%err, "installer failed");
+    pending.release.install(bytes).map_err(|_| {
+        tracing::error!("installer failed");
         error("UPDATE_INSTALL", "安装程序启动失败，请重新检查更新。")
     })?;
     *slot = None;

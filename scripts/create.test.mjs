@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 mkdirSync('target', { recursive: true })
 const temp = mkdtempSync('target/create-test-')
@@ -19,14 +20,23 @@ test('new project has an isolated identity and no example or private assets', ()
   assert.equal(cfg.app.windows[0].title, '独立工具')
   assert.equal(json('minimal/release.json').baseUrl, 'https://updates.example.org/plain/')
   assert.equal(json('minimal/package.json').name, 'plain-app')
+  for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs']) {
+    assert.doesNotMatch(readFileSync(join(temp, 'minimal', file), 'utf8'), /creator/i)
+  }
   assert.match(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8'),
     /default = \["single-instance","window-state","log-viewer"\]/)
   assert.ok(existsSync(join(temp, 'minimal/src-tauri/icons/icon.ico')))
   assert.ok(existsSync(join(temp, 'minimal/docs/UI.md')))
   assert.ok(existsSync(join(temp, 'minimal/docs/SERVICES.md')))
+  for (const file of ['docs/RELIABILITY.md', 'docs/BRANDING.md', 'src-tauri/src/health.rs', 'frontend/src/app/Recovery.vue']) {
+    assert.ok(existsSync(join(temp, 'minimal', file)), file)
+  }
+  assert.match(readFileSync(join(temp, 'minimal/.github/workflows/windows.yml'), 'utf8'),
+    /if: hashFiles\('tests\/ui\/package-lock\.json'\) != ''/)
   assert.ok(existsSync(join(temp, 'minimal/frontend/src/shared/ui/UiTable.vue')))
   assert.match(readFileSync(join(temp, 'minimal/README.md'), 'utf8'), /docs\/UI\.md/)
   for (const file of ['node_modules', 'target', '.git', '.env', 'scripts/create.mjs', 'frontend/dist',
+    'frontend/src/features/creator', 'src-tauri/src/creator.rs',
     'frontend/src/features/text_stats', 'src-tauri/src/commands/text_stats.rs', 'crates/app-core/src/text_stats.rs']) {
     assert.ok(!existsSync(join(temp, 'minimal', file)), file)
   }
@@ -81,9 +91,50 @@ test('desktop selections use Cargo features and are not copied from previous pro
   }
 })
 
+test('desktop JSON creates a themed project with an isolated signing key and never overwrites it', t => {
+  const home = resolve(temp, 'profile')
+  mkdirSync(home)
+  const password = randomUUID()
+  const generate = dir => spawnSync(process.execPath, ['scripts/create.mjs', '--desktop'], {
+    encoding: 'utf8', env: { ...process.env, USERPROFILE: home, HOME: home },
+    input: JSON.stringify({
+      name: 'desk-tool', product: '测试工具', id: 'dev.qa.desktop', version: '1.2.0',
+      dir: resolve(temp, dir), accent: 'jade', modules: 'none', password, keygen: true,
+      'r2-url': 'https://example.invalid/tools', icon: resolve('src-tauri/icons/icon.png'),
+    }),
+  })
+  const key = join(home, '.tauri/dev.qa.desktop.key')
+  t.after(() => { for (const path of [key, key + '.pub']) if (existsSync(path)) unlinkSync(path) })
+  const result = generate('desktop project')
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(!result.stdout.includes(password) && !result.stderr.includes(password))
+  const config = json('desktop project/release.json')
+  assert.equal(config.baseUrl, 'https://example.invalid/tools/')
+  assert.equal(config.pubkey, readFileSync(key + '.pub', 'utf8').trim())
+  assert.ok(!JSON.stringify(config).includes(password))
+  assert.deepEqual(json('desktop project/frontend/brand.json'), {
+    icon: 'mark.png', accent: 'jade', splash: true, tagline: '',
+  })
+  assert.ok(existsSync(join(temp, 'desktop project/src-tauri/icons/icon.ico')))
+  assert.match(generate('duplicate').stderr, /KEY_EXISTS/)
+  assert.ok(!existsSync(join(temp, 'duplicate')))
+})
+
+test('custom brand and disabled splash are propagated to all project assets', () => {
+  const result = make('branded', '--name', 'qa-notes', '--accent', '#056457', '--no-splash', '--tagline', 'omitted')
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(json('branded/frontend/brand.json'), {
+    icon: 'mark.svg', accent: '#056457', splash: false, tagline: '',
+  })
+  assert.match(readFileSync(join(temp, 'branded/frontend/src/assets/mark.svg'), 'utf8'), /#056457/)
+  assert.deepEqual(json('branded/src-tauri/tauri.conf.json').bundle.windows.nsis,
+    { installerIcon: 'icons/icon.ico', uninstallerIcon: 'icons/icon.ico' })
+})
+
 test('invalid arguments fail before writing files', () => {
   for (const args of [['--name', 'app', '--modules', 'unknown'], ['--name', '../app'], ['--name', 'con'], ['--name', 'abc', '--version', '1'],
-    ['--name', 'app', '--id', 'dev.example.rustskeleton'], ['--name', 'app', '--r2-url', 'http://example.org']]) {
+    ['--name', 'app', '--accent', 'unknown'], ['--name', 'app', '--accent', '#12zzab'],
+    ['--name', 'app', '--tagline', 'x'.repeat(65)], ['--name', 'app', '--id', 'dev.example.rustskeleton'], ['--name', 'app', '--r2-url', 'http://example.org']]) {
     assert.notEqual(make('bad', ...args).status, 0)
     assert.ok(!existsSync(join(temp, 'bad')))
   }

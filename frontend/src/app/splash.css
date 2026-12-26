@@ -1,0 +1,41 @@
+/* Shared by the pre-Vue startup screen and the generator preview. */
+.launch {
+  --launch-surface: #f8f9fc;
+  --launch-ink: #1c2238;
+  --launch-muted: #596479;
+  --glow: color-mix(in srgb, var(--launch-brand) 13%, transparent);
+  display: grid;
+  justify-items: center;
+  place-content: center;
+  text-align: center;
+  color: var(--launch-ink);
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  padding: 24px;
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at 50% 28%, var(--glow), transparent 72%), var(--launch-surface);
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.launch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, var(--glow) 1px, transparent 1.2px) 50% 50% / 20px 20px;
+  mask-image: linear-gradient(150deg, black, transparent 50%, black);
+}
+.launch img { width: 78px; height: 78px; object-fit: contain; filter: drop-shadow(0 8px 12px var(--glow)); }
+.launch strong { font-size: 26px; font-weight: 650; letter-spacing: -.03em; margin-top: 16px; max-width: 100%; overflow-wrap: anywhere; }
+.launch small { color: var(--launch-muted); font-size: 14px; margin-top: 5px; overflow-wrap: anywhere; }
+.launch i { width: 114px; height: 3px; background: var(--glow); margin-top: 30px; border-radius: 4px; overflow: hidden; }
+.launch i::after { content: ""; display: block; height: 100%; width: 48%; border-radius: inherit; background: var(--launch-brand); }
+@media (prefers-reduced-motion: no-preference) {
+  .launch i::after { animation: launch-slide 1.05s ease-in-out infinite alternate; }
+}
+@keyframes launch-slide { to { transform: translateX(108%); } }
+#startup { position: fixed; inset: 0; --launch-brand: var(--brand-primary); }
+@media (prefers-color-scheme: dark) {
+  #startup { --launch-surface: #121520; --launch-ink: #eff1fc; --launch-muted: #b6bed4; --launch-brand: var(--brand-dark-accent); }
+}
+.launch.night { --launch-surface: #121520; --launch-ink: #eff1fc; --launch-muted: #b6bed4; }

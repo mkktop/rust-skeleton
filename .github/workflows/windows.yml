@@ -26,7 +26,17 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo check --workspace --no-default-features --locked
       - run: cargo test --workspace --locked
+      - name: Test template desktop generator
+        if: hashFiles('src-tauri/src/creator.rs') != ''
+        run: cargo test --locked --workspace --lib desktop_creates_a_standalone_project -- --ignored
       - run: npm run build
+      - name: Test desktop UI in Edge
+        if: hashFiles('tests/ui/package-lock.json') != ''
+        working-directory: tests/ui
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
       - uses: actions/upload-artifact@v7
         with:
           name: nsis

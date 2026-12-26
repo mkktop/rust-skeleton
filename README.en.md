@@ -54,11 +54,22 @@ npm ci
 npm run dev
 ```
 
-Replace the sample text with `你好 Rust`. The dashboard should show **7 characters, 1 line and 11 UTF-8 bytes**. To try a file task, drop a text file onto the window and select **统计行数** (count lines). The result appears under **最近记录** (recent results).
+The dev app opens on **New project**. Select **Text analysis** and replace the sample text with `你好 Rust`. The dashboard should show **7 characters, 1 line and 11 UTF-8 bytes**. To try a file task, drop a text file onto the window and select **统计行数** (count lines). The result appears under **最近记录** (recent results).
 
 For browser-only UI work, stop the desktop process with `Ctrl+C` and run `npm run web`. Both modes use port `1420`. The browser preview uses mock data. Test tray behavior, file tasks and updates in the desktop window.
 
 ## Create an app
+
+**Desktop wizard**　Run `npm run dev` and open **New project**.
+
+1. Enter a project name, display name, identifier and version. Pick the parent folder for the new project directory.
+2. Under **Brand**, choose a square PNG or SVG icon, preview accent colors, add a tagline or disable the splash screen. You can [adjust branding](docs/BRANDING.md) later.
+3. Choose a preset and adjust the modules. SQLite history automatically includes background jobs and file drop. You can also keep the text analysis example.
+4. Review the path, optionally initialize Git, configure a public R2 directory and generate a signing key. Select **Create project**, copy the startup commands, stop the template dev app to free its port, then run the commands in PowerShell.
+
+The wizard generates local source files and leaves dependency installation and publishing to you. It preserves existing directories and keys. Back up `$HOME/.tauri/<identifier>.key` and its password separately. Project creation is available in the template desktop dev app. Browser mode previews the layout. Generated apps omit the wizard and its native commands.
+
+**Command line**
 
 Run `npm run create` in the template root for an interactive setup, or pass options directly. This example creates a sibling project with a system tray, single-instance behavior, a file queue and SQLite history.
 
@@ -79,6 +90,8 @@ The generator installs dependencies, builds the frontend and checks the Rust wor
 | `--product` · `--id` | Display name and application ID. Defaults are the project name and `com.example.<name>` |
 | `--version` · `--dir` | Start at `0.1.0` in a sibling directory named after the project |
 | `--example` · `--icon` | Keep the text analysis example or supply a square PNG or SVG icon. These options are independent |
+| `--accent` | Choose `indigo` (default), `ocean`, `jade`, `berry` or a hex color such as `"#067967"` |
+| `--tagline` · `--no-splash` | Set the splash tagline or disable the splash screen |
 | `--modules` | Pass a comma-separated list, `all` or `none` to replace the default selection |
 | `--r2-url` · `--keygen` | Set a public HTTPS update directory. With a URL set, optionally generate a dedicated signing key pair |
 | `--git` · `--skip-check` | Initialize a local Git repository or skip dependency installation and build checks |
@@ -102,6 +115,8 @@ The demo enables all 13 modules. Generated apps default to **single instance, wi
 | Service access | `http-client` · `credentials` | Test HTTPS connectivity and store access tokens in Windows Credential Manager |
 
 See the [services guide](docs/SERVICES.md) for endpoint configuration, credentials, preferences backups and database migrations.
+
+Release builds enter [safe mode](docs/RELIABILITY.md) after an interrupted session. You can also launch with `--safe-mode`. Export a local JSON report from recovery or Settings → Diagnostics. The report excludes raw logs and user input, and your preferences stay intact.
 
 `sqlite` enables `tasks`, which enables `drop-files`. With `--modules none`, the app still includes themes, preferences, logging and the updater. See the [desktop module reference](docs/DESKTOP.md).
 
@@ -174,6 +189,6 @@ cargo test --workspace --locked
 npm run build:web
 ```
 
-After UI changes, run `npm ci --prefix tests/ui` and `npm test --prefix tests/ui` on Windows with Microsoft Edge installed. The tests use the frontend build from the previous step and mock desktop commands. They cover light and dark themes, three window sizes, pagination, menus and settings.
+After UI changes, run `npm ci --prefix tests/ui` and `npm test --prefix tests/ui` on Windows with Microsoft Edge installed. Windows CI runs the same suite in the template repository. The tests use the frontend build and mock desktop commands to cover both themes, three window sizes, pagination, menus, settings, safe mode and error reporting.
 
 When [reporting an issue](https://github.com/mkktop/rust-skeleton/issues), include the Windows version, enabled modules, steps to reproduce and sanitized error output. The signed release pipeline targets Windows x64. Packaging and updates on macOS and Linux remain unverified.

@@ -11,20 +11,21 @@ single-instance = ["dep:tauri-plugin-single-instance"]
 autostart = ["dep:tauri-plugin-autostart"]
 shortcut = ["dep:tauri-plugin-global-shortcut"]
 window-state = ["dep:tauri-plugin-window-state"]
-drop-files = ["dep:rfd"]
+drop-files = []
 tasks = ["drop-files", "app-core/file-scan"]
 notifications = ["dep:tauri-plugin-notification"]
 sqlite = ["tasks", "dep:rusqlite"]
 log-viewer = []
 http-client = ["dep:rustls", "reqwest/json", "reqwest/rustls-no-provider"]
 credentials = ["dep:keyring", "dep:zeroize"]
-settings-transfer = ["dep:rfd"]
+settings-transfer = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 app-core = { path = "../crates/app-core" }
+base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
@@ -40,7 +41,8 @@ tauri-plugin-global-shortcut = { version = "2", optional = true }
 tauri-plugin-window-state = { version = "2", optional = true }
 tauri-plugin-notification = { version = "2", optional = true }
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
-rfd = { version = "0.17", optional = true }
+rfd = "0.17"
+dirs = "7"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 
 [target.'cfg(windows)'.dependencies]

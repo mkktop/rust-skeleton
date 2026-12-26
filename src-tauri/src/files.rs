@@ -204,8 +204,8 @@ fn worker(app: AppHandle, mut job: Item) {
                 Status::Done
             }
             Ok(None) => Status::Cancelled,
-            Err(err) => {
-                tracing::warn!(%err, "file scan failed");
+            Err(_) => {
+                tracing::warn!("file scan failed");
                 Status::Failed
             }
         };
@@ -221,8 +221,11 @@ fn worker(app: AppHandle, mut job: Item) {
 
         #[cfg(feature = "sqlite")]
         if let Some((bytes, lines)) = summary {
-            if let Err(err) = history(&app).and_then(|db| record(&db, bytes, lines)) {
-                tracing::warn!(?err, "failed to save task summary");
+            if history(&app)
+                .and_then(|db| record(&db, bytes, lines))
+                .is_err()
+            {
+                tracing::warn!("failed to save task summary");
             }
             let _ = app.emit_to("main", "history-changed", ());
         }

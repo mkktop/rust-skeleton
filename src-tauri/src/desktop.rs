@@ -17,10 +17,13 @@ use tauri::{AppHandle, Builder, Wry};
 #[cfg(feature = "autostart")]
 use tauri_plugin_autostart::ManagerExt;
 
-pub fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
+pub fn plugins(builder: Builder<Wry>, safe: bool) -> Builder<Wry> {
     // The single-instance plugin must run before other plugins.
     #[cfg(feature = "single-instance")]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    if safe {
+        return builder;
+    }
     #[cfg(feature = "window-state")]
     let builder = {
         use tauri_plugin_window_state::{Builder, StateFlags};
@@ -58,8 +61,8 @@ fn show(app: &AppHandle) {
 
 pub fn setup(_app: &AppHandle) {
     #[cfg(feature = "tray")]
-    if let Err(err) = build_tray(_app) {
-        tracing::warn!(%err, "tray unavailable");
+    if build_tray(_app).is_err() {
+        tracing::warn!("tray unavailable");
     }
     #[cfg(feature = "shortcut")]
     if preferences(_app).shortcut && shortcut(_app, true).is_err() {

@@ -33,11 +33,20 @@ async function get(s3, params) {
   }
 }
 
-export async function verifyPublic(url, bytes) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(120000) })
-  if (!response.ok || !bytes.equals(Buffer.from(await response.arrayBuffer()))) {
-    throw new Error('公网内容与本地产物不一致，请检查域名、访问权限和缓存。')
+export async function verifyPublic(url, bytes, request = fetch) {
+  const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(120000) })
+  const mismatch = new Error('公网内容与本地产物不一致，请检查域名、访问权限和缓存。')
+  if (response.status !== 200 || !response.body) {
+    await response.body?.cancel()
+    throw mismatch
   }
+  // Compare decoded bytes incrementally. Compressed responses can have a different Content-Length.
+  let offset = 0
+  for await (const chunk of response.body) {
+    if (!bytes.subarray(offset, offset + chunk.length).equals(chunk)) throw mismatch
+    offset += chunk.length
+  }
+  if (offset !== bytes.length) throw mismatch
 }
 
 export async function publish(s3, Bucket, base, latest, bytes, verify = verifyPublic) {

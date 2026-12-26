@@ -9,3 +9,4 @@ publish = false
 
 [profile.release]
 strip = true
+opt-level = "s"

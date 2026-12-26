@@ -1,12 +1,14 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { preview } from 'vite'
+import { preview, createServer } from 'vite'
 import { chromium } from 'playwright-core'
 
 // Serve the production build with an isolated IPC fixture. No desktop settings,
 // clipboard, system integrations or user files are touched.
-function desktopFixture() {
+function desktopFixture(safeMode) {
+  window.commands = []
+  window.faults = []
   window.isTauri = true
   const settings = {
     version: '0.1.0', preferences: { theme: 'light', locale: 'zh-CN', collapsed: false, shortcut: false, notifyOnFinish: false, checkOnStartup: false },
@@ -24,7 +26,26 @@ function desktopFixture() {
   window.__TAURI_INTERNALS__ = {
     transformCallback: () => 1,
     invoke: async (name, args) => {
+      window.commands.push(name)
       switch (name) {
+        case 'startup_info':
+          if (safeMode === 'failed') throw Error('sensitive startup details')
+          if (safeMode === 'pause') return new Promise(resolve => {
+            window.resumeStartup = () => resolve({ safeMode: false, interrupted: false, tracked: true })
+          })
+          return { safeMode, interrupted: safeMode, tracked: true }
+        case 'ui_ready': return
+        case 'report_fault': window.faults.push(args); return
+        case 'export_diagnostics': return true
+        case 'close_recovery': return
+        case 'creator_pick': return args.icon
+          ? { path: 'D:/assets/main.svg', preview: 'data:image/svg+xml,' + encodeURIComponent(
+            '<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="24" fill="#087868"/><path d="M28 52l14 14 30-34" stroke="white" stroke-width="8" fill="none"/></svg>') }
+          : { path: 'D:/Workspace', preview: null }
+        case 'creator_generate':
+          window.project = JSON.parse(JSON.stringify(args.input))
+          if (window.conflict) throw 'EXISTS'
+          return 'D:/Workspace/' + args.input.name
         case 'desktop_info': return {
           tray: true, singleInstance: true, windowState: true, shortcut: true, notifications: true,
           tasks: true, dropFiles: true, logViewer: true, sqlite: true, autostart: false,
@@ -61,8 +82,16 @@ function desktopFixture() {
   }
 }
 
-let server, browser
+let server, browser, dev
 before(async () => {
+  // Initialize the development server first so preview's production defaults
+  // do not hide the template-only wizard during its test.
+  dev = await createServer({
+    root: fileURLToPath(new URL('../../frontend', import.meta.url)),
+    cacheDir: 'node_modules/.vite-test',
+    server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false },
+  })
+  await dev.listen()
   server = await preview({
     root: fileURLToPath(new URL('../../frontend', import.meta.url)), configFile: false,
     preview: { host: '127.0.0.1', port: 0 },
@@ -72,9 +101,10 @@ before(async () => {
 after(async () => {
   await browser?.close()
   await server?.close()
+  await dev?.close()
 })
 
-async function setup(t, width = 960, height = 720) {
+async function setup(t, width = 960, height = 720, safeMode = false, devServer = null) {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(4000)
   const errors = []
@@ -83,9 +113,14 @@ async function setup(t, width = 960, height = 720) {
     await page.close()
     assert.deepEqual(errors, [])
   })
-  await page.addInitScript(desktopFixture)
-  await page.goto(server.resolvedUrls.local[0])
-  await page.getByText('52', { exact: true }).waitFor()
+  await page.addInitScript(desktopFixture, safeMode)
+  await page.goto((devServer ?? server).resolvedUrls.local[0])
+  if (devServer) {
+    await page.getByRole('heading', { name: '新建项目' }).waitFor()
+    return { page, button: name => page.getByRole('button', { name, exact: true }) }
+  }
+  const ready = safeMode === 'failed' ? '启动失败' : safeMode ? '上次运行未正常结束' : '52'
+  await page.getByText(ready, { exact: true }).waitFor()
   return { page, button: name => page.getByRole('button', { name, exact: true }) }
 }
 
@@ -95,9 +130,139 @@ async function fits(page) {
   assert.deepEqual(overflow, [])
 }
 
+test('branded first frame yields to the app without a forced delay', async t => {
+  const page = await browser.newPage({ viewport: { width: 960, height: 720 }, reducedMotion: 'reduce', colorScheme: 'dark' })
+  t.after(() => page.close())
+  await page.addInitScript(desktopFixture, 'pause')
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForFunction(() => !!window.resumeStartup)
+  await page.locator('#startup').waitFor()
+  assert.equal(await page.locator('#startup strong').textContent(), await page.title())
+  assert.ok(await page.locator('#startup img').evaluate(img => img.naturalWidth > 0))
+  assert.equal(await page.locator('#startup i').evaluate(i => getComputedStyle(i, '::after').animationName), 'none')
+  if (process.env.UI_SHOTS) await page.screenshot({ path: process.env.UI_SHOTS + '/startup.png' })
+  await page.evaluate(() => window.resumeStartup())
+  await page.locator('.shell').waitFor()
+  assert.equal(await page.locator('#startup').count(), 0)
+  assert.equal(await page.locator('.brand strong').textContent(), await page.title())
+})
+
+test('recovery skips business IPC and allows only local diagnostics and exit', async t => {
+  const { page, button } = await setup(t, 520, 480, true)
+  await page.locator('.shell.recovery').waitFor()
+  assert.equal(await page.locator('#startup').count(), 0)
+  await button('导出诊断报告').click()
+  await page.getByText('诊断报告已保存', { exact: true }).waitFor()
+  await button('关闭安全模式').click()
+  assert.deepEqual(await page.evaluate(() => window.commands),
+    ['startup_info', 'ui_ready', 'export_diagnostics', 'close_recovery'])
+  await fits(page)
+})
+
+test('a stalled startup opens recovery and a late response cannot replace it', async t => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  await page.clock.install()
+  await page.addInitScript(desktopFixture, 'pause')
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForFunction(() => !!window.resumeStartup)
+  await page.clock.fastForward(16000)
+  await page.locator('.shell.recovery').waitFor()
+  await page.evaluate(() => window.resumeStartup())
+  await page.clock.runFor(500)
+  assert.equal(await page.locator('.shell.recovery').count(), 1)
+  assert.equal(await page.locator('#startup').count(), 0)
+  assert.equal(await page.evaluate(() => window.commands.includes('load_settings')), false)
+})
+
+test('startup failure offers a retry without exposing the exception', async t => {
+  const { page, button } = await setup(t, 520, 480, 'failed')
+  await button('重新加载').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.faults), [{ kind: 'startup' }])
+  assert.doesNotMatch(await page.locator('body').innerText(), /sensitive startup details/)
+  assert.equal(await page.evaluate(() => window.commands.includes('load_settings')), false)
+})
+
+test('fault reports contain only categories and suppress duplicates', async t => {
+  const { page, button } = await setup(t)
+  await page.evaluate(() => {
+    for (let n = 0; n < 2; n++) {
+      window.dispatchEvent(new ErrorEvent('error', { message: 'private input' }))
+      window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection', {
+        promise: Promise.resolve(), reason: 'private path',
+      }))
+    }
+  })
+  assert.deepEqual(await page.evaluate(() => window.faults), [{ kind: 'script' }, { kind: 'rejection' }])
+  await button('设置').click()
+  await button('导出诊断报告').click()
+  await page.getByText('诊断报告已保存', { exact: true }).waitFor()
+})
+
+test('development wizard validates inputs, handles dependencies and shows startup commands', async t => {
+  const { page, button } = await setup(t, 960, 720, false, dev)
+  await button('下一步').click()
+  await page.getByRole('alert').waitFor()
+  await page.getByLabel('项目名', { exact: true }).fill('my-app')
+  await page.getByLabel('应用名称').fill('我的应用')
+  await button('选择目录').click()
+  await button('下一步').click()
+  await page.getByLabel('自定义配色').fill('#f9e013')
+  assert.equal(await page.locator('.swatches code').textContent(), '#f9e013')
+  await button('松绿').click()
+  await page.getByLabel('启动页副标题').fill('记录想法，整理日常')
+  await page.locator('.launch small').getByText('记录想法，整理日常').waitFor()
+  await button('PNG / SVG').click()
+  await page.getByText('main.svg').waitFor()
+  assert.ok(await page.locator('.launch img').evaluate(img => img.naturalWidth === 100))
+  if (process.env.UI_SHOTS) await page.screenshot({ path: process.env.UI_SHOTS + '/creator.png' })
+  await button('深色预览').click()
+  await page.locator('.launch.night').waitFor()
+  await page.getByRole('switch', { name: '显示启动页' }).click()
+  await page.locator('.launch.compact').waitFor()
+  await page.getByRole('switch', { name: '显示启动页' }).click()
+  await page.setViewportSize({ width: 520, height: 480 })
+  await fits(page)
+  await button('下一步').click()
+  await button('精简').click()
+  await page.getByLabel('SQLite 历史').check()
+  assert.ok(await page.getByLabel('文件拖放').isChecked())
+  assert.ok(await page.getByLabel('后台任务').isChecked())
+  await page.setViewportSize({ width: 520, height: 480 })
+  await fits(page)
+  await page.getByLabel('文件拖放').uncheck()
+  assert.ok(!await page.getByLabel('SQLite 历史').isChecked())
+  await button('推荐').click()
+  await button('下一步').click()
+  await page.getByLabel(/R2 公开/).fill('https://example.invalid/my-app/')
+  await page.getByLabel('生成应用专属签名密钥').check()
+  await button('生成项目').click()
+  await page.getByText(/两次输入一致/).waitFor()
+  await page.getByLabel('生成应用专属签名密钥').uncheck()
+  await page.evaluate(() => { window.conflict = true })
+  await button('生成项目').click()
+  await page.getByText(/目录已存在/).waitFor()
+  await page.evaluate(() => { window.conflict = false })
+  await button('生成项目').click()
+  await button('复制启动命令').click()
+  const data = await page.evaluate(() => ({ project: window.project, copied: window.copied }))
+  assert.deepEqual(data.project.modules, ['single-instance', 'window-state', 'log-viewer'])
+  assert.equal(data.project.id, 'com.example.my-app')
+  assert.equal(data.project.accent, 'jade')
+  assert.equal(data.project.splash, true)
+  assert.equal(data.project.tagline, '记录想法，整理日常')
+  assert.equal(data.project.icon, true)
+  assert.equal(data.project.password, '')
+  assert.match(data.copied, /my-app'\nnpm ci\nnpm run dev/)
+  await button('再建一个').click()
+  assert.equal(await page.getByLabel('项目名', { exact: true }).inputValue(), '')
+  await fits(page)
+})
+
 test('editor, undo, clipboard and a preserved draft', async t => {
   const { page, button } = await setup(t)
   const text = page.getByLabel('输入文本')
+  assert.equal(await button('新建项目').count(), 0)
   await text.fill('你好 Rust')
   await page.getByText('11', { exact: true }).waitFor()
   await button('复制文本').click()

@@ -9,10 +9,11 @@ import { source } from './r2.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
-const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules']
+const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules', 'accent', 'tagline']
+const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
 const preset = 'single-instance,window-state,log-viewer'
 const modules = JSON.parse(readFileSync(join(root, 'src-tauri/Cargo.toml'), 'utf8').match(/^default = (\[.*\])/m)[1])
-const flags = ['example', 'keygen', 'git', 'skip-check', 'help']
+const flags = ['example', 'keygen', 'git', 'skip-check', 'no-splash', 'help']
 const options = Object.fromEntries([...strings, ...flags].map(key => [key,
   { type: strings.includes(key) ? 'string' : 'boolean' }]))
 const read = path => readFileSync(path, 'utf8')
@@ -36,15 +37,22 @@ async function ask() {
     console.log('可选模块 ' + modules.join(', '))
     const selected = await field('模块（逗号分隔，all 全选，none 不选）', preset)
     const icon = await field('图标文件（PNG 或 SVG，留空使用默认图标）')
+    const accent = await field('配色（indigo、ocean、jade、berry 或 #RRGGBB）', 'indigo')
+    const hideSplash = await yes('关闭启动页')
+    const tagline = hideSplash ? '' : await field('启动页副标题（选填）')
     const url = await field('R2 公开更新目录（HTTPS，留空暂不启用）')
     const keygen = url ? await yes('生成新的签名密钥') : false
     const git = await yes('初始化 Git 仓库')
-    return { name, product, id, version, dir, example, icon, 'r2-url': url, keygen, git, modules: selected }
+    return { name, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
+      'r2-url': url, keygen, git, modules: selected }
   } finally { input.close() }
 }
 
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i
 function validate(o) {
+  if (!Object.hasOwn(accents, o.accent) && !/^#[a-f0-9]{6}$/i.test(o.accent)) throw Error('请选择预设配色或填写 #RRGGBB')
+  if (typeof o.tagline !== 'string' || [...o.tagline].length > 64 || /[\u0000-\u001f]/u.test(o.tagline))
+    throw Error('请使用不超过 64 个字符的单行副标题')
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(o.name) || o.name.length > 60 ||
       reserved.test(o.name) || ['app-core', 'rust-skeleton', 'test', 'build', 'deps', 'examples', 'incremental'].includes(o.name)) {
     throw Error('项目名请使用小写英文、数字和连字符，避开保留名称')
@@ -66,10 +74,10 @@ function validate(o) {
   }
 }
 
-function scaffold(o) {
+async function scaffold(o) {
   const dir = resolve(o.dir || join(root, '..', o.name))
   const local = relative(root, dir)
-  if (['frontend', 'src-tauri', 'crates', 'scripts', '.github', 'docs', 'node_modules'].includes(local.split(sep)[0])) {
+  if (['frontend', 'src-tauri', 'crates', 'scripts', '.git', '.github', 'docs', 'tests', 'node_modules'].includes(local.split(sep)[0].toLowerCase())) {
     throw Error('请选择模板源码以外的目录')
   }
   const key = join(homedir(), '.tauri', o.id + '.key')
@@ -88,6 +96,7 @@ function scaffold(o) {
     const from = join(root, path)
     const stat = lstatSync(from)
     if (stat.isSymbolicLink()) throw Error('模板源码中不应包含链接 ' + path)
+    if (path === 'frontend/src/features/creator' || path === 'src-tauri/src/creator.rs') return
     if (!o.example && /(^|\/)text_stats($|\.)/.test(path)) return
     if (stat.isDirectory()) {
       for (const entry of readdirSync(from)) {
@@ -104,6 +113,7 @@ function scaffold(o) {
     'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs',
     'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
     'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
+    'docs/RELIABILITY.md', 'docs/BRANDING.md',
     '.github/workflows/windows.yml', '.github/workflows/release.yml']) copy(file)
   const edit = (file, fn) => writeFileSync(dest(file), fn(read(dest(file))))
   const configure = (file, fn) => {
@@ -134,10 +144,10 @@ function scaffold(o) {
   edit('src-tauri/Cargo.toml', s => s.replace('rust-skeleton', o.name)
     .replace(/^default = .*$/m, 'default = ' + JSON.stringify(o.modules)) + '\n[lib]\nname = "desktop_app"\n')
   edit('src-tauri/src/main.rs', s => s.replace('rust_skeleton::', 'desktop_app::'))
-  edit('frontend/src/features/settings/api.ts', s => s.replace('rust-skeleton.preview', o.id + '.preview'))
-  for (const file of ['frontend/index.html', 'frontend/src/app/App.vue', ...(o.example ? ['frontend/src/features/text_stats/TextStats.vue'] : [])]) {
-    edit(file, s => s.replaceAll('Rust Skeleton', o.product))
+  for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs']) {
+    edit(file, s => s.replace(/^[ \t]*\/\/ creator:start[\s\S]*?\/\/ creator:end\r?\n/gm, ''))
   }
+  edit('frontend/src/features/settings/api.ts', s => s.replace('rust-skeleton.preview', o.id + '.preview'))
   if (!o.example) {
     for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs', 'src-tauri/src/commands/mod.rs', 'crates/app-core/src/lib.rs']) {
       edit(file, s => s.split(/\r?\n/).filter(line => !/text_stats|TextStats/.test(line)).join('\n') || '\n')
@@ -145,15 +155,22 @@ function scaffold(o) {
   }
   const mark = 'frontend/src/assets/mark' + (o.icon ? extname(o.icon).toLowerCase() : '.svg')
   if (o.icon) copyFileSync(o.icon, dest(mark))
-  if (mark.endsWith('.png')) {
-    for (const file of ['frontend/index.html', 'frontend/src/app/App.vue']) edit(file, s => s.replace('mark.svg', 'mark.png'))
-  }
+  else edit(mark, svg => svg.replace('#5454db', accents[o.accent]?.[0] || o.accent))
+  writeJson(dest('frontend/brand.json'), {
+    icon: 'mark' + extname(mark), accent: o.accent, splash: !o['no-splash'],
+    tagline: o['no-splash'] ? '' : o.tagline.trim(),
+  })
   run(process.execPath, [cli, 'icon', mark, '-o', 'src-tauri/icons'], true)
   const release = { baseUrl: o['r2-url'] ? source(o['r2-url']).href : '' }
   if (o.keygen) {
     mkdirSync(dirname(key), { recursive: true })
     console.log('私钥保存在 ' + key + '，请设置口令并安全备份。')
-    run(process.execPath, [cli, 'signer', 'generate', '-w', key])
+    if (o.password) {
+      // Run the native CLI binding in this process. The password stays out of process arguments.
+      const { run: signer } = await import('@tauri-apps/cli')
+      await signer(['signer', 'generate', '--ci', '--password', o.password, '-w', key], 'tauri')
+      o.password = undefined
+    } else run(process.execPath, [cli, 'signer', 'generate', '-w', key])
     release.pubkey = read(key + '.pub').trim()
   }
   writeJson(dest('release.json'), release)
@@ -162,9 +179,10 @@ function scaffold(o) {
   writeFileSync(dest('README.md'), [
     '# ' + o.product, '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
     '运行 npm ci 后使用 npm run dev 启动桌面应用。npm run web 可单独调试前端。', '',
+    '在 frontend/brand.json 修改主题色和启动页，参见[品牌与图标](docs/BRANDING.md)。', '',
     '在 frontend/src/app/pages.ts 注册页面，参见[界面组件与示例](docs/UI.md)。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
     '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md) 和 [业务基础设施](docs/SERVICES.md)。', '',
-    '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。', '',
+    '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。参见[安全模式与诊断](docs/RELIABILITY.md)。', '',
     '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
   ].join('\n'))
   if (o.git) run('git', ['init', '-b', 'main'])
@@ -177,19 +195,32 @@ function scaffold(o) {
   console.log('已创建 ' + dir)
 }
 
+const desktop = process.argv.length === 3 && process.argv[2] === '--desktop'
 try {
   const args = process.argv.slice(2)
-  const o = args.length ? parseArgs({ options }).values : await ask()
-  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--icon 路径] [--r2-url HTTPS目录] [--keygen] [--git] [--skip-check]')
+  const o = desktop ? JSON.parse(readFileSync(0, 'utf8')) : args.length ? parseArgs({ options }).values : await ask()
+  if (desktop) {
+    o['skip-check'] = true
+    if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
+  }
+  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--tagline 副标题] [--no-splash] [--icon 路径] [--r2-url HTTPS目录] [--keygen] [--git] [--skip-check]')
   else {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name
     o.version ||= '0.1.0'
+    o.accent ||= 'indigo'
+    o.tagline ??= ''
     if (!o.name) throw Error('请提供 --name')
     validate(o)
-    scaffold(o)
+    await scaffold(o)
   }
 } catch (err) {
-  console.error(err.message)
+  if (desktop) {
+    const message = err.message
+    console.error(message.startsWith('已有同名密钥') ? 'KEY_EXISTS'
+      : message.startsWith('目标目录已存在') ? 'EXISTS'
+      : message.startsWith('项目名') || message.startsWith('应用名称') || message.startsWith('请使用')
+        || message.startsWith('请选择') || message.startsWith('UPDATE_BASE_URL') ? 'INVALID' : 'CREATE_FAILED')
+  } else console.error(err.message)
   process.exitCode = 1
 }

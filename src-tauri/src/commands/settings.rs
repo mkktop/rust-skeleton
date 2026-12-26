@@ -43,7 +43,7 @@ pub fn load_settings(
             });
         }
         Err(err) => {
-            tracing::error!(%err, "failed to load settings");
+            tracing::error!(kind = ?err.kind(), "failed to load settings");
             return Err(UNAVAILABLE);
         }
     };
@@ -74,7 +74,7 @@ pub fn save_settings(
     settings::save(path, input).map_err(|err| {
         #[cfg(feature = "shortcut")]
         let _ = crate::desktop::shortcut(&_app, previous);
-        tracing::error!(%err, "failed to save settings");
+        tracing::error!(kind = ?err.kind(), "failed to save settings");
         CommandError {
             code: "SETTINGS_WRITE_FAILED",
             message: "设置未保存，请检查配置目录权限和磁盘空间后重试。",

@@ -36,10 +36,15 @@ fn start_logging(dir: &Path) -> bool {
     else {
         return false;
     };
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::INFO)
-        .with_ansi(false)
-        .with_writer(writer)
+    use tracing_subscriber::{filter::Targets, prelude::*};
+    let target = module_path!().split("::").next().unwrap_or_default();
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(writer)
+                .with_filter(Targets::new().with_target(target, tracing::Level::INFO)),
+        )
         .try_init()
         .is_ok()
 }

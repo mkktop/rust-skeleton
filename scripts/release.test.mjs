@@ -1,12 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { source, manifest, publish, file } from './r2.mjs'
+import { source, manifest, publish, file, verifyPublic } from './r2.mjs'
 
 const base = source('https://updates.example.org/tools/demo')
 const release = manifest(base, '1.1.0', 'signature\n', 'notes')
 const bytes = Buffer.from('installer')
 const key = 'tools/demo/latest.json'
 const artifact = 'tools/demo/releases/1.1.0/' + file
+
+test('public downloads must match every byte across chunks and finish at the expected size', async () => {
+  const check = (...parts) => verifyPublic(base.href, bytes, (_url, options) => {
+    assert.equal(options.redirect, 'error')
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (const part of parts) controller.enqueue(Buffer.from(part))
+        controller.close()
+      },
+    }))
+  })
+  await check('ins', 'tall', 'er')
+  await assert.rejects(check('install'), /不一致/)
+  await assert.rejects(check('installer', 'extra'), /不一致/)
+  await assert.rejects(check('ins', 'Taller'), /不一致/)
+  await assert.rejects(verifyPublic(base.href, bytes, () => new Response(bytes, { status: 206 })), /不一致/)
+})
 
 function bucket(version) {
   const calls = []

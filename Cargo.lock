@@ -2970,6 +2970,8 @@ name = "rust-skeleton"
 version = "0.1.0"
 dependencies = [
  "app-core",
+ "base64 0.23.1",
+ "dirs 7.0.0",
  "keyring",
  "reqwest",
  "rfd",

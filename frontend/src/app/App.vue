@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { t, locale } from '../shared/i18n'
-import { computed, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, ref, watch } from 'vue'
 import ToastHost from '../shared/ui/ToastHost.vue'
 import UiIcon from '../shared/ui/UiIcon.vue'
-import mark from '../assets/mark.svg'
 import { preview } from '../shared/desktop'
 import { useSettings } from '../features/settings/useSettings'
-import ServicesPanel from '../features/settings/ServicesPanel.vue'
+import DiagnosticsPanel from '../features/settings/DiagnosticsPanel.vue'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import UpdateCard from '../features/updates/UpdateCard.vue'
 import { pages } from './pages'
 import DesktopOptions from '../features/desktop/DesktopOptions.vue'
-import FileTasks from '../features/desktop/FileTasks.vue'
-import Logs from '../features/desktop/Logs.vue'
 import { useDesktop } from '../features/desktop/useDesktop'
+
+const mark = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href
+const product = document.title
+const ServicesPanel = defineAsyncComponent(() => import('../features/settings/ServicesPanel.vue'))
+const FileTasks = defineAsyncComponent(() => import('../features/desktop/FileTasks.vue'))
+const Logs = defineAsyncComponent(() => import('../features/desktop/Logs.vue'))
 
 const { info, preferences, busy, error, dark, reload, update } = useSettings()
 const current = ref<number | 'files' | 'logs'>(0)
@@ -35,7 +38,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
     <nav :aria-label="t('侧边栏')" class="sidebar">
       <div class="brand">
         <img :src="mark" alt="" width="32" height="32">
-        <strong title="Rust Skeleton">Rust Skeleton</strong>
+        <strong :title="product">{{ product }}</strong>
       </div>
       <div v-if="pages.length || desktop?.dropFiles || desktop?.logViewer" class="nav-group">
         <span class="nav-title">{{ t('工作区') }}</span>
@@ -93,6 +96,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
         {{ preview ? t('预览设置损坏，已使用默认值。') : t('配置文件损坏，已使用默认值。下次保存时会备份原文件。') }}
         <button :disabled="busy" @click="update({})">{{ t('保存当前设置') }}</button>
       </div>
+      <DiagnosticsPanel v-if="!preview && !info && error" />
       <div v-if="pages.length" v-show="!settings && typeof current === 'number'" class="page">
         <KeepAlive>
           <component v-if="typeof current === 'number'" :is="pages[current]?.component" />
@@ -106,6 +110,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
           <UpdateCard :info="info" :busy="busy" @update="update" @available="available = $event" />
           <DesktopOptions v-if="desktop" :desktop="desktop" :preferences="preferences" :busy="busy"
             @update="update" @autostart="desktop.autostart = $event" />
+          <DiagnosticsPanel v-if="!preview" />
           <ServicesPanel v-if="settings && desktop && (desktop.settingsTransfer || desktop.credentials || desktop.httpClient)"
             :desktop="desktop" :preferences="preferences" :busy="busy" @update="update" />
         </SettingsPage>

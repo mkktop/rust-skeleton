@@ -12,9 +12,9 @@ body {
   --muted: #657087;
   --line: #e1e5ef;
   --divider: #edf0f6;
-  --primary: #5755db;
-  --accent: #504dcc;
-  --hover: #eeefff;
+  --primary: var(--brand-primary);
+  --accent: var(--brand-accent);
+  --hover: var(--brand-hover);
   --success: #118268;
   --error: #b32d49;
   --radius: 14px;
@@ -42,9 +42,9 @@ body {
   --muted: #aab3cc;
   --line: #33394e;
   --divider: #2b3043;
-  --primary: #6662e7;
-  --accent: #b6b3ff;
-  --hover: #303351;
+  --primary: var(--brand-dark-primary);
+  --accent: var(--brand-dark-accent);
+  --hover: var(--brand-dark-hover);
   --success: #61d9ba;
   --error: #ff9ca7;
 }
@@ -70,7 +70,7 @@ button:disabled { opacity: .52; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.outline { background: var(--surface); color: var(--ink); border-color: var(--line); }
 button.primary { color: white; background: var(--primary); font-weight: 500; }
-button.primary:enabled:hover { color: white; background: #4945c8; }
+button.primary:enabled:hover { color: white; background: color-mix(in srgb, var(--primary) 88%, black); }
 button.icon-button { width: 34px; height: 34px; padding: 0; flex: none; }
 svg {
   width: 18px;
@@ -123,9 +123,9 @@ button svg { width: 16px; height: 16px; }
 .nav-title { color: var(--muted); font-size: 12px; padding: 0 13px 6px; letter-spacing: .06em; }
 .link { justify-content: flex-start; font-size: 14px; gap: 12px; padding: 11px 13px; color: var(--muted); border-radius: 10px; }
 .link[aria-current], .link[aria-current]:hover:enabled {
-  background: linear-gradient(112deg, #6561ec, #5350d4);
+  background: linear-gradient(112deg, color-mix(in srgb, var(--primary) 91%, white), var(--primary));
   color: white;
-  box-shadow: 0 4px 10px #4d4bc526;
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--primary) 15%, transparent);
   font-weight: 600;
 }
 .nav-footer { flex-direction: column; align-items: stretch; margin-top: auto; padding-top: 16px; }
