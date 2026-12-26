@@ -40,7 +40,7 @@ function project() {
   return { app: app.name, version: stable(app.version), target: metadata.target_directory, config }
 }
 
-function updateConfig(platform) {
+function updateConfig() {
   const config = existsSync('release.json') ? json('release.json') : {}
   const base = source(process.env.UPDATE_BASE_URL || config.baseUrl || required('UPDATE_BASE_URL'))
   const pubkey = process.env.TAURI_SIGNING_PUBLIC_KEY?.trim() || config.pubkey || required('TAURI_SIGNING_PUBLIC_KEY')
@@ -49,6 +49,7 @@ function updateConfig(platform) {
       Buffer.from(lines[1], 'base64').length !== 42) {
     throw new Error('请提供 Tauri 生成的 .pub 文件内容')
   }
+  const platform = releaseTarget()
   const overlay = {
     bundle: { createUpdaterArtifacts: false },
     plugins: { updater: {
@@ -56,7 +57,7 @@ function updateConfig(platform) {
       requireSignedVersion: true, ...(platform === mac ? {} : { windows: { installMode: 'passive' } }),
     } },
   }
-  return { base, overlay }
+  return { base, overlay, platform }
 }
 
 function storage() {
@@ -177,9 +178,9 @@ async function main() {
     return
   }
 
-  const platform = releaseTarget()
+  const ctx = { ...current, ...updateConfig(), version: plan.version, stage }
+  const { platform } = ctx
   const { file } = platform
-  const ctx = { ...current, platform, ...updateConfig(platform), version: plan.version, stage }
   const privateKey = consuming ? null : checkBuild(ctx)
   const remote = action === 'publish' || flags.publish ? storage() : null
   try {
