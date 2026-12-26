@@ -118,7 +118,8 @@ function prepare(ctx, notes, privateKey) {
     const name = ctx.config.productName + '.app'
     const app = join(bundle, 'macos', name)
     const binary = join(app, 'Contents', 'MacOS', ctx.app)
-    run('lipo', ['-verify_arch', 'arm64', binary])
+    const arch = run('lipo', ['-archs', binary], { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim()
+    if (arch !== 'arm64') throw Error('更新包必须是原生 Apple Silicon 应用')
     run('codesign', ['--verify', '--deep', '--strict', app])
     // The updater extracts a complete .app at the archive root. DMGs are for first installs.
     run('/usr/bin/tar', ['-czf', staged, '-C', dirname(app), name],

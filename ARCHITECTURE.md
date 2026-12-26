@@ -4,7 +4,7 @@
 
 ## 技术路线
 
-**已确定**　通用桌面应用，Rust 核心 + Web 前端，优先提高界面开发效率。第一版交付 Windows，保留向 macOS 和 Linux 扩展的空间。
+**已确定**　通用桌面应用，Rust 核心 + Web 前端，优先提高界面开发效率。目标平台为 Windows x64 和 [Apple Silicon Mac](docs/MACOS.md)。
 
 **技术栈**　采用 Tauri 2 + Vue 3 + TypeScript + Vite。前端用 Vue 单文件组件组织页面，首版使用原生表单控件和 CSS。先做单窗口，使用系统标题栏。Rust 端用两个 crate 分离桌面集成与业务规则，随同一个应用发布。
 
@@ -56,7 +56,7 @@ rust-skeleton/
 
 **状态归属**　输入草稿、弹窗和选中项留在页面。已保存的设置由 Rust 管理，前端在保存成功后更新显示。使用 [Tauri 状态管理](https://v2.tauri.app/develop/state-management/) 持有需要共享的服务，按需增加，避免把所有数据放进一把全局锁。
 
-**平台差异**　用 [应用目录 API](https://docs.rs/tauri/latest/tauri/path/struct.PathResolver.html) 定位配置和日志，路径在 Rust 内用 `PathBuf` 传递。Windows 专属调用集中在 `platform/`。引入第二个平台时再补对应实现与打包测试。
+**平台差异**　用 [应用目录 API](https://docs.rs/tauri/latest/tauri/path/struct.PathResolver.html) 定位配置和日志，路径在 Rust 内用 `PathBuf` 传递。凭据后端按目标系统编译。Tauri 合并平台打包配置，Windows 和 Mac 在各自的原生运行器上验证。
 
 ## 用一个功能走通架构
 
@@ -94,7 +94,7 @@ rust-skeleton/
 
 ## 构建与发布
 
-[发布脚本](docs/RELEASE.md) 在桌面客户端之外运行。`scripts/version.mjs` 管理工作区版本与更新日志，`scripts/release.mjs` 协调检查、NSIS 构建、签名和本机验签，`scripts/r2.mjs` 负责上传与公网核对。通过验签的目录可独立归档并在另一个环境复验，上传任务无需私钥。客户端仅持有公开更新地址和公钥。
+[发布脚本](docs/RELEASE.md) 在桌面客户端之外运行。`scripts/version.mjs` 管理工作区版本与更新日志，`scripts/release.mjs` 协调检查、NSIS 或 macOS 应用构建、签名和本机验签，`scripts/r2.mjs` 负责上传与公网核对。通过验签的目录可独立归档并在另一个环境复验，上传任务无需私钥。客户端仅持有公开更新地址和公钥。
 
 版本切换以 R2 中的 `latest.json` 为准。先写入版本化安装包并从公网核对内容，再用条件写入更新清单。构建出错时回退本次版本改动。上传中断时保留已签名的产物，允许按原字节重试。
 
@@ -113,4 +113,4 @@ rust-skeleton/
 | M9 · 可视化项目生成器 | 项目向导、图标和主题配色、模块依赖、Git 与可选签名 | 桌面向导可生成独立源码，已有目录和密钥不被覆盖，新项目中没有生成器命令 |
 | M10 · [品牌与启动界面](docs/BRANDING.md) | 自定义品牌色、图标预览、启动页和可选副标题 | 新项目沿用选定品牌，桌面程序和安装包图标一致，启动超时可进入恢复页 |
 
-待在生产发布前使用实际 R2 测试目录，从已安装的旧版执行应用内下载、验签、安装和重启，并在无开发工具的 Windows 环境复测。
+待在生产发布前使用实际 R2 测试目录，从已安装的旧版执行应用内下载、验签、安装和重启，并在无开发工具的 Windows 与 Mac 环境复测。

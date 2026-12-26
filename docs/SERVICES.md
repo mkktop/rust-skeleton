@@ -1,6 +1,6 @@
 # 业务基础设施
 
-语言切换随应用提供。设置备份、HTTP 客户端和 Windows 凭据管理可独立启用。修改 [src-tauri/Cargo.toml](../src-tauri/Cargo.toml) 的 `[features]` 后重新运行 `npm run dev`，确保开发进程使用新列表。
+语言切换随应用提供。设置备份、HTTP 客户端和系统凭据管理可独立启用。修改 [src-tauri/Cargo.toml](../src-tauri/Cargo.toml) 的 `[features]` 后重新运行 `npm run dev`，确保开发进程使用新列表。
 
 ## 选择模块
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 简体中文、英文 | 内置 | 设置 → 常规 → 界面语言 |
 | 备份或恢复应用偏好 | `settings-transfer` | 设置 → 数据与服务 → 偏好设置备份 |
-| 令牌管理 | `credentials`，仅 Windows | 设置 → 数据与服务 → 访问令牌 |
+| 令牌管理 | `credentials`，Windows 和 macOS | 设置 → 数据与服务 → 访问令牌 |
 | 请求 JSON 服务 | `http-client` | 设置 → 数据与服务 → 服务连接 |
 | SQLite 迁移 | `sqlite` | 文件工作台读取或写入任务历史时执行 |
 
@@ -29,12 +29,12 @@ npm run dev
 
 ## 管理访问令牌
 
-[凭据模块](../src-tauri/src/commands/credentials.rs) 使用 [keyring 的 Windows 原生后端](https://docs.rs/keyring/3.6.3/keyring/)，以应用标识和固定的 `api-token` 名称区分条目。请为不同项目设置独立应用标识。该隔离用于防止项目误用，不防范有权访问同一系统账户的其他进程。
+[凭据模块](../src-tauri/src/commands/credentials.rs) 使用 [keyring 的 Windows 凭据管理器或 macOS 钥匙串后端](https://docs.rs/keyring/3.6.3/keyring/)，以应用标识和固定的 `api-token` 名称区分条目。请为不同项目设置独立应用标识。该隔离用于防止项目误用，不防范有权访问同一系统账户的其他进程。
 
 - 只接受 1 到 1024 个可见 ASCII 字符。粘贴令牌本身，省略 `Bearer ` 前缀。
 - 提交后清空输入框。历史令牌不会返回页面，页面只能查看是否已保存、替换或确认移除。
 - 同时启用 HTTP 时，先核对界面显示的地址。默认测试请求不携带令牌，勾选后再点击测试才会附加 Bearer 令牌。离开设置页或更换令牌后会取消勾选。
-- 修改服务地址前请先移除旧令牌。同一应用标识跨版本复用同一凭据条目。重置设置或导入偏好不会删除该条目。非 Windows 构建隐藏凭据功能。
+- 修改服务地址前请先移除旧令牌。同一应用标识跨版本复用同一凭据条目。重置设置或导入偏好不会删除该条目。其他平台隐藏凭据功能。
 
 ## 设置文件导入导出
 

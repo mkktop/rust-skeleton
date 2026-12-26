@@ -1,4 +1,6 @@
-# Windows 版本发布
+# 桌面版本发布
+
+Windows 和 Mac 共用版本命令。下文以 Windows 为例。Apple Silicon 的应用打包、公证、升级归档与真机测试见 [macOS 指南](MACOS.md)。在同一提交上分别执行构建，避免为两个平台重复升版。
 
 适用于 Windows x64 的 NSIS 安装包。在项目根目录执行 `npm ci`，安装 Rust stable MSVC、rustfmt 和 Clippy。首次签名请先按 [R2 配置指南](R2-UPDATES.md) 准备 HTTPS 目录和项目专属签名密钥。仅预览或整理版本时，无需签名密钥和 R2 账户。
 

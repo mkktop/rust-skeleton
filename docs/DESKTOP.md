@@ -4,7 +4,7 @@
 
 | Cargo feature | 作用 |
 | --- | --- |
-| tray | 标题栏按钮将窗口隐藏到系统托盘。左键恢复，右键选择显示或退出。窗口关闭按钮保持正常退出 |
+| tray | 标题栏按钮将窗口隐藏到系统托盘。Windows 左键恢复，右键选择显示或退出。Mac 点击菜单栏图标选择显示或退出，也可从 Dock 恢复隐藏的窗口 |
 | single-instance | 后续实例唤起首个窗口。不同应用须使用独立应用标识 |
 | autostart | 在设置页手动切换当前系统用户的登录启动项。建议在安装后的正式版启用，移除模块前先关闭启动项 |
 | shortcut | 在设置中启用 Ctrl + Shift + Space 唤起主窗口。不同应用同时使用该快捷键时可能冲突 |
@@ -15,7 +15,7 @@
 | sqlite | 自动启用 tasks。应用本地数据目录的 tasks.sqlite3 只保留最近 50 次成功统计的时间、字节数和行数 |
 | log-viewer | 查看最近日志文件末尾最多 64 KiB 和 200 行，可筛选与刷新 |
 | settings-transfer | 通过系统文件对话框导入、导出当前应用的 JSON 偏好 |
-| credentials | 保存、替换或移除 Windows 凭据管理器中的 API 令牌 |
+| credentials | 保存、替换或移除 Windows 凭据管理器或 macOS 钥匙串中的 API 令牌 |
 | http-client | 使用构建时指定的 HTTPS 地址测试 JSON 服务连接 |
 
 语言切换、凭据、HTTP、偏好备份和 SQLite 升级详见[业务基础设施](SERVICES.md)。

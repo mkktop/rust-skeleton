@@ -5,7 +5,7 @@
 <h1 align="center">Rust Skeleton</h1>
 
 <p align="center">
-  <strong>用 Tauri、Vue 和 Rust 创建自己的 Windows 桌面应用。</strong>
+  <strong>用 Tauri、Vue 和 Rust 构建 Windows 和 Apple Silicon Mac 桌面应用。</strong>
 </p>
 
 <p align="center">
@@ -30,7 +30,7 @@
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
-用桌面向导或命令行生成独立的 **Windows x64** 应用。从 13 个桌面模块中选出需要的功能，设置图标、主题和启动页。生成的项目有自己的源码、应用标识、配置目录和发布脚本，可以独立维护。
+用桌面向导或命令行生成独立应用，面向 **Windows x64** 和 **Apple Silicon Mac（M 系列）**。从 13 个桌面模块中选出需要的功能，设置图标、主题和启动页。生成的项目有自己的源码、应用标识、配置目录和发布脚本，可以独立维护。
 
 <p align="center">
   <a href="docs/images/wizard.png"><img src="docs/images/wizard.png" width="760" alt="新建项目向导的品牌外观页，左侧选择图标和主题色，右侧实时预览批处理工具的启动页"></a>
@@ -38,9 +38,12 @@
 
 ## 快速开始
 
-在 Windows 上准备 Git、Node.js 22.12+（含 npm）、Rust stable MSVC、Visual Studio C++ 生成工具和 WebView2。缺少组件时请参阅 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+准备 Git、Node.js 22.12+（含 npm）和 Rust stable，再按目标平台安装开发工具。
 
-在 PowerShell 中下载模板并安装依赖。
+- **Windows x64**　使用 Rust MSVC 工具链、Visual Studio C++ 生成工具和 WebView2，参见 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+- **Apple Silicon Mac**　使用 macOS 14 或更新版本，安装 Xcode Command Line Tools，确认 Node 和 Rust 均使用原生 ARM64 工具链。详见 [Mac 开发与打包指南](docs/MACOS.md)。
+
+在 PowerShell 或 macOS 终端中下载模板并安装依赖。
 
 ```powershell
 git clone https://github.com/mkktop/rust-skeleton.git
@@ -136,7 +139,7 @@ npm run dev
 | 任务结果 | `notifications` · `sqlite` | 任务完成通知，在本机保留最近 50 条成功记录 |
 | 故障排查 | `log-viewer` | 按级别和关键词筛选最近日志，复制单条或全部匹配结果 |
 | 设置备份 | `settings-transfer` | 通过系统文件对话框导入和导出 JSON 偏好 |
-| 服务接入 | `http-client` · `credentials` | 测试 HTTPS 服务连接，使用 Windows 凭据管理器保存访问令牌 |
+| 服务接入 | `http-client` · `credentials` | 测试 HTTPS 服务连接，将访问令牌保存在 Windows 凭据管理器或 macOS 钥匙串中 |
 
 在「设置 → 常规 → 界面语言」切换简体中文和英文。服务地址、凭据管理、设置备份和数据库迁移详见[业务基础设施](docs/SERVICES.md)。
 
@@ -185,13 +188,13 @@ flowchart LR
 
 | 目标 | 命令 | 结果 |
 | --- | --- | --- |
-| 本地试装 | `npm run build` | 生成普通 NSIS 安装包，位于 `target/release/bundle/nsis/` |
+| 本地试装 | `npm run build` | Windows 生成 NSIS 安装包，Mac 生成 `.app` 和 `.dmg`，均位于 `target/release/bundle/` |
 | 预览发布 | `npm run release:plan` | 查看应用、版本和更新说明，无需密钥 |
 | 签名打包 | `npm run release` | 检查、构建并验证当前版本，产物位于 `target/updates/<版本>/` |
 | 复验产物 | `npm run release:verify` | 用公钥验证安装包、版本及本机下载流程 |
 | 发布到 R2 | `npm run release:publish` | 上传已验签的安装包，公网回读通过后切换更新清单 |
 
-需要在线更新时，先为每个应用配置[独立的 R2 目录和签名密钥](docs/R2-UPDATES.md)，再分发首个签名安装包。普通安装包的用户需要手动安装一次签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与 Windows Authenticode 代码签名各自独立。
+需要在线更新时，先为每个应用配置[独立的 R2 目录和签名密钥](docs/R2-UPDATES.md)，再分发首个签名安装包。普通安装包的用户需要手动安装一次签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与系统代码签名各自独立。Mac 本地构建默认使用临时签名，公开分发前请完成 [Apple 签名与公证](docs/MACOS.md)。
 
 首次发布前，用两个版本在测试机上验证下载、安装和设置保留。以下命令先预览补丁版本，再更新版本号和 [CHANGELOG.md](CHANGELOG.md)，最后在本地构建签名包。上传需要单独执行 `npm run release:publish`。
 
@@ -200,7 +203,7 @@ npm run release:plan -- patch --notes "修复任务重试时的进度显示"
 npm run release -- patch --notes "修复任务重试时的进度显示"
 ```
 
-[Windows CI](.github/workflows/windows.yml) 检查分支和拉取请求。[签名工作流](.github/workflows/release.yml) 校验 `vX.Y.Z` 标签，默认只归档签名包。自动上传、失败重试和跨版本验收见[发布指南](docs/RELEASE.md)。
+[Windows CI](.github/workflows/windows.yml) 和 [Mac CI](.github/workflows/macos.yml) 分别在原生环境中检查分支和拉取请求。[Windows 签名工作流](.github/workflows/release.yml) 校验 `vX.Y.Z` 标签，默认只归档签名包。自动上传、失败重试和跨版本验收见[发布指南](docs/RELEASE.md)。
 
 ## 参与开发
 
@@ -217,4 +220,4 @@ npm run build:web
 
 修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。模板的 Windows CI 也会运行这些测试。测试使用前端构建产物，模拟桌面命令，覆盖深浅主题、三种窗口尺寸、分页、菜单、设置、安全模式和异常上报。
 
-在 [Issues](https://github.com/mkktop/rust-skeleton/issues) 报告问题时，请附上 Windows 版本、启用的模块、复现步骤和已脱敏的错误信息。当前签名发布目标为 Windows x64，macOS 和 Linux 尚未完成打包与更新验证。
+在 [Issues](https://github.com/mkktop/rust-skeleton/issues) 报告问题时，请附上操作系统版本、处理器架构、启用的模块、复现步骤和已脱敏的错误信息。Intel Mac 和 Linux 尚未纳入打包与更新验收。
