@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { t } from '../../shared/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { Channel, invoke } from '@tauri-apps/api/core'
+import UiSwitch from '../../shared/ui/UiSwitch.vue'
 import { errorMessage, preview } from '../../shared/desktop'
 import type { SettingsInfo, Preferences } from '../settings/api'
 
@@ -20,8 +22,8 @@ const progress = ref<Progress>({ received: 0, total: null })
 const error = ref('')
 const working = computed(() => ['checking', 'downloading', 'installing'].includes(phase.value))
 const action = computed(() => ({
-  idle: '检查更新', checking: '正在检查…', current: '再次检查', available: '下载更新',
-  downloading: '正在下载…', verified: '退出并安装', installing: '正在安装…', failed: '重新检查',
+  idle: t('检查更新'), checking: t('正在检查…'), current: t('再次检查'), available: t('下载更新'),
+  downloading: t('正在下载…'), verified: t('退出并安装'), installing: t('正在安装…'), failed: t('重新检查'),
 })[phase.value])
 
 async function proceed() {
@@ -58,43 +60,40 @@ onMounted(() => {
 </script>
 
 <template>
-  <section v-if="!preview" class="updates" aria-label="应用更新">
+  <section v-if="!preview" class="updates panel" :aria-label="t('应用更新')">
     <div class="line">
-      <h2>应用更新 <small>v{{ info.version }}</small></h2>
-      <button v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
-      <span v-else>此构建未配置更新源</span>
+      <h2>{{ t('应用更新') }} <small>v{{ info.version }}</small></h2>
+      <button class="outline" v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
+      <span v-else>{{ t('此构建未配置更新源') }}</span>
     </div>
     <template v-if="info.updatesEnabled">
       <div aria-live="polite">
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="phase === 'current'">已是最新版本</p>
-        <p v-if="release">新版本 v{{ release.version }}</p>
+        <p v-if="phase === 'current'">{{ t('已是最新版本') }}</p>
+        <p v-if="release">{{ t('新版本 v') }}{{ release.version }}</p>
         <p v-if="release?.notes" class="notes">{{ release.notes }}</p>
         <div v-if="phase === 'downloading'" class="line">
           <progress :value="progress.total ? progress.received : undefined" :max="progress.total || 1"></progress>
           {{ (progress.received / 1048576).toFixed(1) }} MiB
         </div>
-        <p v-if="phase === 'verified'">签名验证通过。安装会关闭应用，请先保存正在处理的内容。</p>
+        <p v-if="phase === 'verified'">{{ t('签名验证通过。安装会关闭应用，请先保存正在处理的内容。') }}</p>
       </div>
-      <label>
-        <input type="checkbox" :checked="info.preferences.checkOnStartup" :disabled="busy"
-          @click.prevent="emit('update', { checkOnStartup: !info.preferences.checkOnStartup })">
-        启动时自动检查更新
-      </label>
+      <div class="line startup">
+        {{ t('启动时自动检查更新') }}
+        <UiSwitch :label="t('启动时自动检查更新')" :model-value="info.preferences.checkOnStartup" :disabled="busy"
+          @update:model-value="emit('update', { checkOnStartup: $event })" />
+      </div>
     </template>
   </section>
 </template>
 
 <style scoped>
-.updates { padding: 16px 22px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); }
-.line, label { display: flex; align-items: center; gap: 10px; }
+.updates { padding: 16px var(--inset); }
+.line { display: flex; align-items: center; gap: 10px; }
 .line { justify-content: space-between; }
-h2 { margin: 0; font-size: 16px; }
-span, small, label, .notes { color: var(--muted); font-size: 13px; font-weight: normal; }
+span, small, .notes { color: var(--muted); font-size: 13px; font-weight: normal; }
 small { margin-left: 6px; }
-button { color: var(--accent); background: var(--hover); }
-label { margin-top: 12px; width: fit-content; cursor: pointer; }
-input, progress { accent-color: var(--accent); margin: 0; }
+.startup { border-top: 1px solid var(--divider); margin-top: 14px; padding-top: 14px; }
 progress { flex: 1; }
 p { margin: 10px 0; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }

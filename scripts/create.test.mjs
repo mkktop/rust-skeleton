@@ -22,6 +22,10 @@ test('new project has an isolated identity and no example or private assets', ()
   assert.match(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8'),
     /default = \["single-instance","window-state","log-viewer"\]/)
   assert.ok(existsSync(join(temp, 'minimal/src-tauri/icons/icon.ico')))
+  assert.ok(existsSync(join(temp, 'minimal/docs/UI.md')))
+  assert.ok(existsSync(join(temp, 'minimal/docs/SERVICES.md')))
+  assert.ok(existsSync(join(temp, 'minimal/frontend/src/shared/ui/UiTable.vue')))
+  assert.match(readFileSync(join(temp, 'minimal/README.md'), 'utf8'), /docs\/UI\.md/)
   for (const file of ['node_modules', 'target', '.git', '.env', 'scripts/create.mjs', 'frontend/dist',
     'frontend/src/features/text_stats', 'src-tauri/src/commands/text_stats.rs', 'crates/app-core/src/text_stats.rs']) {
     assert.ok(!existsSync(join(temp, 'minimal', file)), file)
@@ -68,7 +72,10 @@ test('desktop selections use Cargo features and are not copied from previous pro
     assert.equal(result.status, 0, result.stderr)
     const manifest = readFileSync(join(temp, name, 'src-tauri/Cargo.toml'), 'utf8')
     const enabled = JSON.parse(manifest.match(/^default = (\[.*\])/m)[1])
-    if (selection === 'all') assert.equal(enabled.length, 10)
+    if (selection === 'all') {
+      assert.equal(enabled.length, 13)
+      for (const name of ['http-client', 'credentials', 'settings-transfer']) assert.ok(enabled.includes(name))
+    }
     else assert.deepEqual(enabled, selection.split(','))
     assert.ok(existsSync(join(temp, name, 'src-tauri/capabilities/main.json')))
   }

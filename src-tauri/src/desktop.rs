@@ -10,7 +10,7 @@ use crate::commands::CommandError;
     feature = "single-instance",
     feature = "tray",
     feature = "shortcut",
-    all(feature = "tasks", feature = "notifications")
+    feature = "notifications"
 ))]
 use tauri::Manager;
 use tauri::{AppHandle, Builder, Wry};
@@ -67,10 +67,7 @@ pub fn setup(_app: &AppHandle) {
     }
 }
 
-#[cfg(any(
-    feature = "shortcut",
-    all(feature = "tasks", feature = "notifications")
-))]
+#[cfg(any(feature = "shortcut", feature = "tray", feature = "notifications"))]
 pub fn preferences(app: &AppHandle) -> crate::platform::settings::Preferences {
     use crate::platform::{LocalData, settings};
     if let Some(path) = app.state::<LocalData>().settings_file.as_ref()
@@ -79,6 +76,22 @@ pub fn preferences(app: &AppHandle) -> crate::platform::settings::Preferences {
         return p;
     }
     settings::Preferences::default()
+}
+
+#[cfg(feature = "tray")]
+struct TrayLabels(tauri::menu::MenuItem<Wry>, tauri::menu::MenuItem<Wry>);
+
+#[cfg(feature = "tray")]
+pub fn translate_tray(app: &AppHandle, locale: crate::platform::settings::Locale) {
+    if let Some(items) = app.try_state::<TrayLabels>() {
+        let english = locale == crate::platform::settings::Locale::English;
+        let _ = items.0.set_text(if english {
+            "Show window"
+        } else {
+            "显示主窗口"
+        });
+        let _ = items.1.set_text(if english { "Quit" } else { "退出" });
+    }
 }
 
 #[cfg(feature = "tray")]
@@ -115,6 +128,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         icon = icon.icon(image.clone());
     }
     icon.build(app)?;
+    app.manage(TrayLabels(open, quit));
+    translate_tray(app, preferences(app).locale);
     Ok(())
 }
 
@@ -171,6 +186,10 @@ pub struct DesktopInfo {
     sqlite: bool,
     notifications: bool,
     log_viewer: bool,
+    credentials: bool,
+    settings_transfer: bool,
+    http_client: bool,
+    service_url: Option<String>,
 }
 
 #[tauri::command]
@@ -194,6 +213,13 @@ pub fn desktop_info(_app: AppHandle) -> DesktopInfo {
         sqlite: cfg!(feature = "sqlite"),
         notifications: cfg!(feature = "notifications"),
         log_viewer: cfg!(feature = "log-viewer"),
+        credentials: cfg!(all(windows, feature = "credentials")),
+        settings_transfer: cfg!(feature = "settings-transfer"),
+        http_client: cfg!(feature = "http-client"),
+        #[cfg(feature = "http-client")]
+        service_url: crate::commands::http::configured_url().map(|url| url.to_string()),
+        #[cfg(not(feature = "http-client"))]
+        service_url: None,
     }
 }
 
@@ -215,12 +241,18 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, CommandError
 }
 
 #[cfg(feature = "notifications")]
-pub fn notify(app: &AppHandle, body: &str) -> Result<(), CommandError> {
+pub fn notify(app: &AppHandle, body: &str, english: &str) -> Result<(), CommandError> {
     use tauri_plugin_notification::NotificationExt;
     app.notification()
         .builder()
         .title(&app.package_info().name)
-        .body(body)
+        .body(
+            if preferences(app).locale == crate::platform::settings::Locale::English {
+                english
+            } else {
+                body
+            },
+        )
         .show()
         .map_err(|_| CommandError {
             code: "NOTIFY_FAILED",
@@ -231,7 +263,11 @@ pub fn notify(app: &AppHandle, body: &str) -> Result<(), CommandError> {
 #[cfg(feature = "notifications")]
 #[tauri::command]
 pub fn test_notification(app: AppHandle) -> Result<(), CommandError> {
-    notify(&app, "桌面通知测试成功")
+    notify(
+        &app,
+        "桌面通知测试成功",
+        "Desktop notifications are working.",
+    )
 }
 
 #[cfg(feature = "log-viewer")]

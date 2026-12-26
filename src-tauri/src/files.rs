@@ -228,7 +228,11 @@ fn worker(app: AppHandle, mut job: Item) {
         }
         #[cfg(feature = "notifications")]
         if finished && crate::desktop::preferences(&app).notify_on_finish {
-            let _ = crate::desktop::notify(&app, "文件任务已结束，请查看处理结果。");
+            let _ = crate::desktop::notify(
+                &app,
+                "文件任务已结束，请查看处理结果。",
+                "File tasks finished. View the results in the app.",
+            );
         }
         let Some(next) = next else { break };
         job = next;
@@ -243,16 +247,8 @@ fn history(app: &AppHandle) -> rusqlite::Result<rusqlite::Connection> {
         .map_err(|_| rusqlite::Error::InvalidPath(PathBuf::new()))?;
     std::fs::create_dir_all(&dir).map_err(|_| rusqlite::Error::InvalidPath(dir.clone()))?;
     let db = rusqlite::Connection::open(dir.join("tasks.sqlite3"))?;
-    initialize(&db)?;
+    crate::platform::database::initialize(&db)?;
     Ok(db)
-}
-
-#[cfg(feature = "sqlite")]
-fn initialize(db: &rusqlite::Connection) -> rusqlite::Result<()> {
-    db.execute_batch("CREATE TABLE IF NOT EXISTS scans (
-        id INTEGER PRIMARY KEY, at TEXT DEFAULT CURRENT_TIMESTAMP, bytes INTEGER NOT NULL, lines INTEGER NOT NULL
-    )")?;
-    Ok(())
 }
 
 #[cfg(feature = "sqlite")]
@@ -285,7 +281,7 @@ mod tests {
     #[test]
     fn history_keeps_last_fifty_summaries() {
         let db = rusqlite::Connection::open_in_memory().unwrap();
-        initialize(&db).unwrap();
+        crate::platform::database::initialize(&db).unwrap();
         for i in 1..=56 {
             record(&db, i, i * 2).unwrap();
         }

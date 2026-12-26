@@ -80,6 +80,8 @@ pub fn save_settings(
             message: "设置未保存，请检查配置目录权限和磁盘空间后重试。",
         }
     })?;
+    #[cfg(feature = "tray")]
+    crate::desktop::translate_tray(&_app, input.locale);
     tracing::info!("settings saved");
     Ok(())
 }

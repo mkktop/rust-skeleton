@@ -1,4 +1,5 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { locale } from '../../shared/i18n'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { errorMessage } from '../../shared/desktop'
 import { defaults, loadSettings, saveSettings, type Preferences, type SettingsInfo } from './api'
 
@@ -11,6 +12,11 @@ export function useSettings() {
   const systemDark = ref(system.matches)
   const dark = computed(() => preferences.value.theme === 'dark' ||
     (preferences.value.theme === 'system' && systemDark.value))
+
+  watch(() => preferences.value.locale, value => {
+    locale.value = value === 'en' ? 'en' : 'zh-CN'
+    document.documentElement.lang = locale.value
+  }, { immediate: true })
 
   function detectTheme() { systemDark.value = system.matches }
 

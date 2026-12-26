@@ -24,6 +24,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#create-an-app">Create an app</a> ·
   <a href="#desktop-modules">Desktop modules</a> ·
+  <a href="docs/UI.md">UI components</a> ·
   <a href="#development">Development</a> ·
   <a href="#build-and-release">Build and release</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -36,11 +37,11 @@
 
 Rust Skeleton is a Tauri starter for **Windows x64** desktop utilities, file processors and tray apps. The generator creates a standalone source tree with its own application ID, settings, version history and optional update URL. Each app can ship on its own schedule.
 
-- **Choose your desktop features.** Select from ten Cargo features. The binary registers the commands you enable, and Vue shows the corresponding controls.
+- **Choose your desktop features.** Select from 13 Cargo features. The binary registers the commands you enable, and Vue shows the corresponding controls.
 - **Run file tasks in Rust.** The sample file queue reads in chunks, reports progress and supports cancellation and retries. Only metadata and results cross into the UI.
 - **Ship an installer and updates.** Build an NSIS installer locally. Add Tauri signatures and Cloudflare R2 when you need in-app updates, using the same release scripts locally and in GitHub Actions.
 
-The sample UI and detailed guides are in Simplified Chinese.
+The UI defaults to Simplified Chinese. To switch to English, open **设置 → 外观 → 界面语言** and select **English**. The detailed guides are in Simplified Chinese.
 
 ## Quick start
 
@@ -88,7 +89,7 @@ Use `npm run create -- --help` for the full syntax. If generation fails, inspect
 
 ## Desktop modules
 
-The demo enables all ten modules. Generated apps default to **single instance, window state and log viewer**. Edit the `default` list under `[features]` in the generated project's [Cargo.toml](src-tauri/Cargo.toml) and rebuild to change the selection.
+The demo enables all 13 modules. Generated apps default to **single instance, window state and log viewer**. Edit the `default` list under `[features]` in the generated project's [Cargo.toml](src-tauri/Cargo.toml) and rebuild to change the selection.
 
 | Area | Cargo features | Behavior |
 | --- | --- | --- |
@@ -97,6 +98,10 @@ The demo enables all ten modules. Generated apps default to **single instance, w
 | File processing | `drop-files` · `tasks` | Drop or select files, queue work, track progress, cancel and retry |
 | Task results | `notifications` · `sqlite` | Notify on completion and store the last 50 successful results locally |
 | Troubleshooting | `log-viewer` | Inspect, filter and refresh recent log entries |
+| Settings backup | `settings-transfer` | Import and export preferences as JSON using native file dialogs |
+| Service access | `http-client` · `credentials` | Test HTTPS connectivity and store access tokens in Windows Credential Manager |
+
+See the [services guide](docs/SERVICES.md) for endpoint configuration, credentials, preferences backups and database migrations.
 
 `sqlite` enables `tasks`, which enables `drop-files`. With `--modules none`, the app still includes themes, preferences, logging and the updater. See the [desktop module reference](docs/DESKTOP.md).
 
@@ -119,7 +124,9 @@ Follow the text analysis example from a pure Rust function to a working view.
 1. Implement and test the logic in [app-core](crates/app-core/src/text_stats.rs). Run `cargo test -p app-core` independently of the UI.
 2. Validate input and serialize results in [commands](src-tauri/src/commands/text_stats.rs). Register the command in [lib.rs](src-tauri/src/lib.rs). The example limits input to 1 MiB.
 3. Wrap the call in [api.ts](frontend/src/features/text_stats/api.ts) and consume the typed result in the [Vue component](frontend/src/features/text_stats/TextStats.vue).
-4. Register the title, icon and component in [pages.ts](frontend/src/app/pages.ts). The first entry opens on launch. An empty list opens Settings.
+4. Register the title, icon and component in [pages.ts](frontend/src/app/pages.ts). The shell displays the page title. The first entry opens on launch. An empty list opens Settings.
+
+Generated apps include [shared UI components](docs/UI.md). Start with the searchable table example and reuse the form controls, dialogs, context menus and feedback messages. The screenshots above use data from the UI test fixture.
 
 For a batch processor, replace the chunk processing logic in [file_scan.rs](crates/app-core/src/file_scan.rs) and reuse the [task queue](src-tauri/src/files.rs). The [architecture guide](ARCHITECTURE.md) covers module boundaries and the source layout.
 
@@ -166,5 +173,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 npm run build:web
 ```
+
+After UI changes, run `npm ci --prefix tests/ui` and `npm test --prefix tests/ui` on Windows with Microsoft Edge installed. The tests use the frontend build from the previous step and mock desktop commands. They cover light and dark themes, three window sizes, pagination, menus and settings.
 
 When [reporting an issue](https://github.com/mkktop/rust-skeleton/issues), include the Windows version, enabled modules, steps to reproduce and sanitized error output. The signed release pipeline targets Windows x64. Packaging and updates on macOS and Linux remain unverified.

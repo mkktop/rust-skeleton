@@ -1,6 +1,8 @@
+import type { Locale } from '../../shared/i18n'
 import { call, preview } from '../../shared/desktop'
 
 export interface Preferences {
+  locale: Locale
   theme: 'system' | 'light' | 'dark'
   collapsed: boolean
   checkOnStartup: boolean
@@ -18,7 +20,7 @@ export interface SettingsInfo {
 }
 
 export const defaults: Preferences = {
-  theme: 'system', collapsed: false, checkOnStartup: false, shortcut: false, notifyOnFinish: false,
+  theme: 'system', locale: 'zh-CN', collapsed: false, checkOnStartup: false, shortcut: false, notifyOnFinish: false,
 }
 const previewKey = 'rust-skeleton.preview.v1'
 
@@ -32,7 +34,7 @@ export async function loadSettings(): Promise<SettingsInfo> {
     try {
       const value = JSON.parse(stored)
       if (['light', 'dark', 'system'].includes(value?.theme) && typeof value.collapsed === 'boolean') {
-        preferences = { ...defaults, ...value }
+        preferences = { ...defaults, ...value, locale: value.locale === 'en' ? 'en' : 'zh-CN' }
       } else damaged = true
     } catch {
       damaged = true

@@ -1,3 +1,5 @@
+#[cfg(feature = "sqlite")]
+pub mod database;
 pub mod settings;
 
 use std::path::{Path, PathBuf};

@@ -20,6 +20,18 @@ pub fn run() {
             commands::settings::load_settings,
             commands::settings::save_settings,
             desktop::desktop_info,
+            #[cfg(feature = "http-client")]
+            commands::http::check_service,
+            #[cfg(all(windows, feature = "credentials"))]
+            commands::credentials::credential_status,
+            #[cfg(all(windows, feature = "credentials"))]
+            commands::credentials::store_credential,
+            #[cfg(all(windows, feature = "credentials"))]
+            commands::credentials::delete_credential,
+            #[cfg(feature = "settings-transfer")]
+            commands::transfer::import_settings,
+            #[cfg(feature = "settings-transfer")]
+            commands::transfer::export_settings,
             #[cfg(feature = "tray")]
             desktop::hide_to_tray,
             #[cfg(feature = "autostart")]

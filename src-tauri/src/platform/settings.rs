@@ -18,9 +18,20 @@ pub enum Theme {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Locale {
+    #[default]
+    #[serde(rename = "zh-CN")]
+    Chinese,
+    #[serde(rename = "en")]
+    English,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Preferences {
     pub theme: Theme,
+    #[serde(default)]
+    pub locale: Locale,
     pub collapsed: bool,
     #[serde(default)]
     pub check_on_startup: bool,
@@ -98,6 +109,21 @@ pub fn save(path: &Path, preferences: Preferences) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_default_to_chinese_and_unknown_languages_are_rejected() {
+        let old = r#"{"theme":"light","collapsed":true}"#;
+        assert_eq!(
+            serde_json::from_str::<Preferences>(old).unwrap().locale,
+            Locale::Chinese
+        );
+        assert!(
+            serde_json::from_str::<Preferences>(
+                r#"{"theme":"light","collapsed":true,"locale":"xx"}"#
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn first_run_and_replacement() {

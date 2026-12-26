@@ -1,0 +1,7 @@
+{
+  "name": "rust-skeleton-ui-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test desktop.test.mjs" },
+  "devDependencies": { "playwright-core": "1.65.2" }
+}

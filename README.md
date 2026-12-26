@@ -24,6 +24,7 @@
   <a href="#快速开始">快速开始</a> ·
   <a href="#创建独立项目">创建独立项目</a> ·
   <a href="#桌面模块">桌面模块</a> ·
+  <a href="docs/UI.md">界面组件</a> ·
   <a href="#开发指南">开发指南</a> ·
   <a href="#构建与发布">构建与发布</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -36,7 +37,7 @@
 
 Rust Skeleton 是一个面向 **Windows x64** 的 Tauri 桌面应用模板，适合文件处理工具、常驻托盘的小程序和本地数据工作台。生成器会创建一份独立源码，应用有自己的标识、配置目录、版本号和更新地址，可以单独维护和发布。
 
-- **按需选择桌面功能**。从单实例、窗口记忆等 10 个模块中选择需要的组合。关闭模块后，对应的系统命令和界面入口也会移除。
+- **按需选择桌面功能**。从单实例、窗口记忆等 13 个模块中选择需要的组合。关闭模块后，对应的系统命令和界面入口也会移除。
 - **把耗时工作交给 Rust**。文件工作台演示了如何分块读取文件、报告进度、取消和重试任务。Vue 只接收文件信息和结果。
 - **从本地打包到在线更新**。先生成 NSIS 安装包。需要在线更新时，接入 Tauri 签名和 Cloudflare R2，使用同一套脚本在本机或 GitHub Actions 发布。
 
@@ -95,6 +96,10 @@ npm run dev
 | 文件处理 | `drop-files` · `tasks` | 拖放或选择文件，排队处理，查看进度、取消和重试 |
 | 任务结果 | `notifications` · `sqlite` | 任务完成通知，在本机保留最近 50 条成功记录 |
 | 故障排查 | `log-viewer` | 查看、筛选和刷新最近日志 |
+| 设置备份 | `settings-transfer` | 通过系统文件对话框导入和导出 JSON 偏好 |
+| 服务接入 | `http-client` · `credentials` | 测试 HTTPS 服务连接，使用 Windows 凭据管理器保存访问令牌 |
+
+在「设置 → 外观 → 界面语言」切换简体中文和英文。服务地址、凭据管理、设置备份和数据库迁移详见[业务基础设施](docs/SERVICES.md)。
 
 `sqlite` 自动启用 `tasks`，后者会启用 `drop-files`。即使选择 `--modules none`，应用仍保留主题、设置、日志写入和更新机制。详见[桌面模块说明](docs/DESKTOP.md)。
 
@@ -117,7 +122,9 @@ flowchart LR
 1. 在 [app-core](crates/app-core/src/text_stats.rs) 编写业务函数与单元测试。核心库可以单独执行 `cargo test -p app-core`。
 2. 在 [commands](src-tauri/src/commands/text_stats.rs) 校验输入并转换返回值，在 [lib.rs](src-tauri/src/lib.rs) 注册命令。示例将输入限制为 1 MiB。
 3. 在 [api.ts](frontend/src/features/text_stats/api.ts) 封装调用，让 [Vue 页面](frontend/src/features/text_stats/TextStats.vue) 使用类型明确的结果。
-4. 在 [pages.ts](frontend/src/app/pages.ts) 注册标题、图标和组件。第一项是启动页，列表为空时打开设置。
+4. 在 [pages.ts](frontend/src/app/pages.ts) 注册标题、图标和组件。应用框架自动显示页面标题。第一项是启动页，列表为空时打开设置。
+
+新项目自带[通用界面组件](docs/UI.md)。可以从可筛选的分页表格示例开始，复用表单、开关、确认框、右键菜单和操作提示。上方截图使用集成测试中的示例数据。
 
 更多设计细节见[架构与目录说明](ARCHITECTURE.md)。如果要开发批处理工具，可以从 [file_scan.rs](crates/app-core/src/file_scan.rs) 替换逐块处理逻辑，复用[任务队列](src-tauri/src/files.rs)。
 
@@ -164,5 +171,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 npm run build:web
 ```
+
+修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。测试读取上一步的前端构建产物，模拟桌面命令，覆盖浅色和深色主题、三种窗口尺寸、分页、菜单和设置操作。
 
 在 [Issues](https://github.com/mkktop/rust-skeleton/issues) 报告问题时，请附上 Windows 版本、启用的模块、复现步骤和已脱敏的错误信息。当前签名发布目标为 Windows x64，macOS 和 Linux 尚未完成打包与更新验证。

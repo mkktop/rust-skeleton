@@ -11,6 +11,10 @@ export interface Desktop {
   shortcut: boolean
   notifications: boolean
   logViewer: boolean
+  settingsTransfer: boolean
+  credentials: boolean
+  httpClient: boolean
+  serviceUrl: string | null
   dropFiles: boolean
   tasks: boolean
   sqlite: boolean

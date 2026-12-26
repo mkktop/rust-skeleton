@@ -103,7 +103,7 @@ function scaffold(o) {
     'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
     'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs',
     'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
-    'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md',
+    'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
     '.github/workflows/windows.yml', '.github/workflows/release.yml']) copy(file)
   const edit = (file, fn) => writeFileSync(dest(file), fn(read(dest(file))))
   const configure = (file, fn) => {
@@ -162,8 +162,8 @@ function scaffold(o) {
   writeFileSync(dest('README.md'), [
     '# ' + o.product, '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
     '运行 npm ci 后使用 npm run dev 启动桌面应用。npm run web 可单独调试前端。', '',
-    '在 frontend/src/app/pages.ts 注册页面。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
-    '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md)。', '',
+    '在 frontend/src/app/pages.ts 注册页面，参见[界面组件与示例](docs/UI.md)。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
+    '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md) 和 [业务基础设施](docs/SERVICES.md)。', '',
     '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。', '',
     '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
   ].join('\n'))
