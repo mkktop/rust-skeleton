@@ -4,7 +4,7 @@ use zeroize::Zeroizing;
 
 const UNAVAILABLE: CommandError = CommandError {
     code: "CREDENTIAL_STORE",
-    message: "无法访问 Windows 凭据管理器。",
+    message: "无法访问系统凭据存储。",
 };
 
 fn entry(app: &tauri::AppHandle) -> Result<Entry, CommandError> {

@@ -26,6 +26,13 @@ test('new project has an isolated identity and no example or private assets', ()
   assert.match(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8'),
     /default = \["single-instance","window-state","log-viewer"\]/)
   assert.ok(existsSync(join(temp, 'minimal/src-tauri/icons/icon.ico')))
+  assert.deepEqual(cfg.bundle.targets, ['nsis'])
+  const mac = json('minimal/src-tauri/tauri.macos.conf.json').bundle
+  assert.deepEqual(mac.targets, ['app', 'dmg'])
+  assert.ok(mac.icon.includes('icons/icon.icns'))
+  for (const path of [...mac.icon.map(icon => 'src-tauri/' + icon), '.github/workflows/macos.yml', 'docs/MACOS.md']) {
+    assert.ok(existsSync(join(temp, 'minimal', path)), path)
+  }
   assert.ok(existsSync(join(temp, 'minimal/docs/UI.md')))
   assert.ok(existsSync(join(temp, 'minimal/docs/SERVICES.md')))
   for (const file of ['docs/RELIABILITY.md', 'docs/BRANDING.md', 'src-tauri/src/health.rs', 'frontend/src/app/Recovery.vue']) {

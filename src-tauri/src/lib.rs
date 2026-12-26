@@ -54,11 +54,11 @@ pub fn run() {
                 desktop::desktop_info,
                 #[cfg(feature = "http-client")]
                 commands::http::check_service,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::credential_status,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::store_credential,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::delete_credential,
                 #[cfg(feature = "settings-transfer")]
                 commands::transfer::import_settings,
@@ -94,6 +94,14 @@ pub fn run() {
         .build(context)
         .expect("failed to build the desktop application")
         .run(|handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = event
+            {
+                desktop::show(handle);
+            }
             if let tauri::RunEvent::Exit = event {
                 handle.state::<health::Health>().finish();
             }

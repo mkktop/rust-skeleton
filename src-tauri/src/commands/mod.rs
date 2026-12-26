@@ -1,4 +1,4 @@
-#[cfg(all(windows, feature = "credentials"))]
+#[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
 pub mod credentials;
 #[cfg(feature = "http-client")]
 pub mod http;

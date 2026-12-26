@@ -1,7 +1,14 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import semver from 'semver'
 
-export const file = 'windows-x86_64-setup.exe'
+export const windows = { key: 'windows-x86_64', file: 'windows-x86_64-setup.exe', prefix: '' }
+export const mac = { key: 'darwin-aarch64', file: 'darwin-aarch64.app.tar.gz', prefix: 'darwin-aarch64/' }
+
+export function releaseTarget(os = process.platform, arch = process.arch) {
+  if (os === 'win32' && arch === 'x64') return windows
+  if (os === 'darwin' && arch === 'arm64') return mac
+  throw Error('请使用原生 Windows x64 或 macOS arm64 环境发布')
+}
 
 export function source(value) {
   const url = new URL(value)
@@ -13,14 +20,14 @@ export function source(value) {
   return url
 }
 
-export function manifest(base, version, signature, notes = '') {
+export function manifest(base, version, signature, notes = '', target = windows) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !semver.valid(version) || !semver.gt(version, '0.0.0')) {
     throw new Error('需要正式版本号，例如 0.1.1')
   }
-  const url = new URL('releases/' + version + '/' + file, base).href
+  const url = new URL('releases/' + version + '/' + target.file, new URL(target.prefix, base)).href
   return {
     version, notes, pub_date: new Date().toISOString(),
-    platforms: { 'windows-x86_64': { url, signature: signature.trim() } },
+    platforms: { [target.key]: { url, signature: signature.trim() } },
   }
 }
 
@@ -50,6 +57,10 @@ export async function verifyPublic(url, bytes, request = fetch) {
 }
 
 export async function publish(s3, Bucket, base, latest, bytes, verify = verifyPublic) {
+  const keys = Object.keys(latest.platforms)
+  const target = [windows, mac].find(item => keys.length === 1 && item.key === keys[0])
+  if (!target) throw Error('更新清单的平台无效')
+  base = new URL(target.prefix, base)
   const prefix = base.pathname.slice(1)
   const pointer = { Bucket, Key: prefix + 'latest.json' }
   const prev = await get(s3, pointer)
@@ -63,8 +74,8 @@ export async function publish(s3, Bucket, base, latest, bytes, verify = verifyPu
     }
   }
 
-  const artifact = latest.platforms['windows-x86_64']
-  const path = 'releases/' + latest.version + '/' + file
+  const artifact = latest.platforms[target.key]
+  const path = 'releases/' + latest.version + '/' + target.file
   if (artifact.url !== new URL(path, base).href) throw new Error('安装包地址不匹配')
   const dest = { Bucket, Key: prefix + path }
   try {

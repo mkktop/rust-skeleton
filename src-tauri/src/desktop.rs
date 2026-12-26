@@ -7,6 +7,7 @@
 ))]
 use crate::commands::CommandError;
 #[cfg(any(
+    target_os = "macos",
     feature = "single-instance",
     feature = "tray",
     feature = "shortcut",
@@ -50,8 +51,13 @@ pub fn plugins(builder: Builder<Wry>, safe: bool) -> Builder<Wry> {
     builder
 }
 
-#[cfg(any(feature = "single-instance", feature = "tray", feature = "shortcut"))]
-fn show(app: &AppHandle) {
+#[cfg(any(
+    target_os = "macos",
+    feature = "single-instance",
+    feature = "tray",
+    feature = "shortcut"
+))]
+pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -108,7 +114,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &quit])?;
     let mut icon = TrayIconBuilder::with_id("main")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .tooltip(&app.package_info().name)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show(app),
@@ -116,14 +122,16 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) {
+            if !cfg!(target_os = "macos")
+                && matches!(
+                    event,
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    }
+                )
+            {
                 show(tray.app_handle());
             }
         });
@@ -216,7 +224,10 @@ pub fn desktop_info(_app: AppHandle) -> DesktopInfo {
         sqlite: cfg!(feature = "sqlite"),
         notifications: cfg!(feature = "notifications"),
         log_viewer: cfg!(feature = "log-viewer"),
-        credentials: cfg!(all(windows, feature = "credentials")),
+        credentials: cfg!(all(
+            any(windows, target_os = "macos"),
+            feature = "credentials"
+        )),
         settings_transfer: cfg!(feature = "settings-transfer"),
         http_client: cfg!(feature = "http-client"),
         #[cfg(feature = "http-client")]

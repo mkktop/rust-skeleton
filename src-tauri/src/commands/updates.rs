@@ -62,10 +62,18 @@ fn stale() -> CommandError {
     error("UPDATE_STALE", "更新状态已变化，请重新检查。")
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const ARTIFACT: &str = "darwin-aarch64.app.tar.gz";
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+const ARTIFACT: &str = "windows-x86_64-setup.exe";
+
 fn expected_artifact(endpoint: &Url, url: &Url, version: &str) -> bool {
-    endpoint.scheme() == "https"
+    cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(windows, target_arch = "x86_64")
+    )) && endpoint.scheme() == "https"
         && endpoint
-            .join(&format!("releases/{version}/windows-x86_64-setup.exe"))
+            .join(&format!("releases/{version}/{ARTIFACT}"))
             .is_ok_and(|expected| expected == *url)
 }
 
@@ -150,6 +158,7 @@ pub async fn download_update(
 
 #[tauri::command]
 pub async fn install_update(
+    _app: AppHandle,
     version: String,
     service: State<'_, UpdateService>,
 ) -> Result<(), CommandError> {
@@ -164,6 +173,8 @@ pub async fn install_update(
         error("UPDATE_INSTALL", "安装程序启动失败，请重新检查更新。")
     })?;
     *slot = None;
+    #[cfg(target_os = "macos")]
+    _app.request_restart();
     Ok(())
 }
 
@@ -175,9 +186,25 @@ mod tests {
     fn restricts_artifacts_to_the_configured_project_and_version() {
         let endpoint = Url::parse("https://updates.example.org/project/latest.json").unwrap();
         let url = endpoint
-            .join("releases/1.2.3/windows-x86_64-setup.exe")
+            .join(&format!("releases/1.2.3/{ARTIFACT}"))
             .unwrap();
-        assert!(expected_artifact(&endpoint, &url, "1.2.3"));
+        assert_eq!(
+            expected_artifact(&endpoint, &url, "1.2.3"),
+            cfg!(any(
+                all(windows, target_arch = "x86_64"),
+                all(target_os = "macos", target_arch = "aarch64")
+            ))
+        );
+        for name in [
+            "windows-x86_64-setup.exe",
+            "darwin-aarch64.app.tar.gz",
+            "other.dmg",
+        ] {
+            if name != ARTIFACT {
+                let other = endpoint.join(&format!("releases/1.2.3/{name}")).unwrap();
+                assert!(!expected_artifact(&endpoint, &other, "1.2.3"));
+            }
+        }
         assert!(!expected_artifact(&endpoint, &url, "1.2.4"));
         for bad in [
             "http://updates.example.org",

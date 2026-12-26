@@ -101,7 +101,7 @@ function importSettings() {
         <button v-if="!checked" :disabled="pending" @click="status">{{ t('读取状态') }}</button>
         <button v-else-if="stored" :disabled="pending" @click="removing?.open()">{{ t('移除令牌') }}</button>
       </div>
-      <p>{{ t('保存在 Windows 凭据管理器中。') }}</p>
+      <p>{{ t('保存在系统凭据管理器或钥匙串中。') }}</p>
       <form v-if="checked" @submit.prevent="saveToken">
         <input type="password" autocomplete="off" v-model="secret" maxlength="1024" :aria-label="t('访问令牌')"
           :placeholder="stored ? t('已保存，输入新令牌可替换') : t('输入 API 令牌')" :disabled="pending">

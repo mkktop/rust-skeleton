@@ -4,7 +4,7 @@ import { resolve, join, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { S3Client } from '@aws-sdk/client-s3'
-import { source, file, manifest, publish, verifyPublic } from './r2.mjs'
+import { source, mac, releaseTarget, manifest, publish, verifyPublic } from './r2.mjs'
 import { versionPlan, versionFiles, withEdits, stable } from './version.mjs'
 
 const cli = 'node_modules/@tauri-apps/cli/tauri.js'
@@ -40,7 +40,7 @@ function project() {
   return { app: app.name, version: stable(app.version), target: metadata.target_directory, config }
 }
 
-function updateConfig() {
+function updateConfig(platform) {
   const config = existsSync('release.json') ? json('release.json') : {}
   const base = source(process.env.UPDATE_BASE_URL || config.baseUrl || required('UPDATE_BASE_URL'))
   const pubkey = process.env.TAURI_SIGNING_PUBLIC_KEY?.trim() || config.pubkey || required('TAURI_SIGNING_PUBLIC_KEY')
@@ -52,8 +52,8 @@ function updateConfig() {
   const overlay = {
     bundle: { createUpdaterArtifacts: false },
     plugins: { updater: {
-      endpoints: [new URL('latest.json', base).href], pubkey,
-      requireSignedVersion: true, windows: { installMode: 'passive' },
+      endpoints: [new URL(platform.prefix + 'latest.json', base).href], pubkey,
+      requireSignedVersion: true, ...(platform === mac ? {} : { windows: { installMode: 'passive' } }),
     } },
   }
   return { base, overlay }
@@ -72,19 +72,20 @@ function storage() {
   }
 }
 
-function checksums(dir) {
+function checksums(dir, file) {
   return [file, file + '.sig', 'latest.json', 'updater.json', 'release-notes.md'].map(name =>
     createHash('sha256').update(readFileSync(join(dir, name))).digest('hex') + '  ' + name + '\n'
   ).join('')
 }
 
 function verify(ctx, dir) {
+  const { file } = ctx.platform
   const latest = json(join(dir, 'latest.json'))
-  const expected = manifest(ctx.base, ctx.version, read(join(dir, file + '.sig')), read(join(dir, 'release-notes.md')).trim())
+  const expected = manifest(ctx.base, ctx.version, read(join(dir, file + '.sig')), read(join(dir, 'release-notes.md')).trim(), ctx.platform)
   expected.pub_date = latest.pub_date
   expected.appId = ctx.config.identifier
   if (!isDeepStrictEqual(expected, latest) || !isDeepStrictEqual(ctx.overlay, json(join(dir, 'updater.json'))) ||
-      !Number.isFinite(Date.parse(latest.pub_date)) || read(join(dir, 'SHA256SUMS')) !== checksums(dir)) {
+      !Number.isFinite(Date.parse(latest.pub_date)) || read(join(dir, 'SHA256SUMS')) !== checksums(dir, file)) {
     throw Error('发布包与应用、版本、更新地址或校验记录不一致，已停止')
   }
   run('cargo', ['test', '--locked', '-p', ctx.app, '--test', 'release', '--', '--ignored'],
@@ -93,7 +94,6 @@ function verify(ctx, dir) {
 }
 
 function checkBuild(ctx) {
-  if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('目前仅支持 Windows x64 发布')
   if (existsSync(ctx.stage)) throw Error('已存在该版本的发布包，请使用 release:verify 或 release:publish，避免覆盖')
   return required('TAURI_SIGNING_PRIVATE_KEY')
 }
@@ -107,22 +107,35 @@ function prepare(ctx, notes, privateKey) {
   const dir = mkdtempSync(ctx.stage + '.building-')
   const overlay = join(dir, 'updater.json')
   writeJson(overlay, ctx.overlay)
-  console.log('构建 Windows x64 安装包', ctx.version)
+  const { file, key } = ctx.platform
+  console.log('构建', key, ctx.version)
   const started = Date.now()
-  run(process.execPath, [cli, 'build', '--ci', '--bundles', 'nsis', '--config', overlay, '--', '--locked'])
-  const installer = join(ctx.target, 'release', 'bundle', 'nsis',
-    ctx.config.productName + '_' + ctx.version + '_x64-setup.exe')
-  if (statSync(installer).mtimeMs < started - 2000) throw Error('未找到本次构建的安装包')
+  const bundles = ctx.platform === mac ? 'app,dmg' : 'nsis'
+  run(process.execPath, [cli, 'build', '--ci', '--bundles', bundles, '--config', overlay, '--', '--locked'])
+  const bundle = join(ctx.target, 'release', 'bundle')
   const staged = join(dir, file)
-  copyFileSync(installer, staged)
+  if (ctx.platform === mac) {
+    const name = ctx.config.productName + '.app'
+    const app = join(bundle, 'macos', name)
+    const binary = join(app, 'Contents', 'MacOS', ctx.app)
+    run('lipo', ['-verify_arch', 'arm64', binary])
+    run('codesign', ['--verify', '--deep', '--strict', app])
+    // The updater extracts a complete .app at the archive root. DMGs are for first installs.
+    run('/usr/bin/tar', ['-czf', staged, '-C', dirname(app), name],
+      { env: { ...publicEnv, COPYFILE_DISABLE: '1' } })
+  } else {
+    const installer = join(bundle, 'nsis', ctx.config.productName + '_' + ctx.version + '_x64-setup.exe')
+    if (statSync(installer).mtimeMs < started - 2000) throw Error('未找到本次构建的安装包')
+    copyFileSync(installer, staged)
+  }
   // Only the official signer process needs access to the updater private key.
   run(process.execPath, [cli, 'signer', 'sign', '--app-version', ctx.version, staged],
     { env: signingEnv, stdio: ['ignore', 'ignore', 'inherit'] })
-  const latest = manifest(ctx.base, ctx.version, read(staged + '.sig'), notes)
+  const latest = manifest(ctx.base, ctx.version, read(staged + '.sig'), notes, ctx.platform)
   latest.appId = ctx.config.identifier
   writeJson(join(dir, 'latest.json'), latest)
   writeFileSync(join(dir, 'release-notes.md'), notes + '\n')
-  writeFileSync(join(dir, 'SHA256SUMS'), checksums(dir))
+  writeFileSync(join(dir, 'SHA256SUMS'), checksums(dir, file))
   verify(ctx, dir)
   renameSync(dir, ctx.stage)
   console.log('已完成签名、校验和本地下载测试', ctx.stage)
@@ -163,7 +176,9 @@ async function main() {
     return
   }
 
-  const ctx = { ...current, ...updateConfig(), version: plan.version, stage }
+  const platform = releaseTarget()
+  const { file } = platform
+  const ctx = { ...current, platform, ...updateConfig(platform), version: plan.version, stage }
   const privateKey = consuming ? null : checkBuild(ctx)
   const remote = action === 'publish' || flags.publish ? storage() : null
   try {
@@ -178,7 +193,7 @@ async function main() {
     })
     if (flags.remote) {
       await verifyPublic(ctx.overlay.plugins.updater.endpoints[0], Buffer.from(JSON.stringify(latest, null, 2)))
-      await verifyPublic(latest.platforms['windows-x86_64'].url, readFileSync(join(stage, file)))
+      await verifyPublic(latest.platforms[platform.key].url, readFileSync(join(stage, file)))
       console.log('公网清单和安装包与本地签名版本一致。')
       return
     }

@@ -109,12 +109,12 @@ async function scaffold(o) {
   }
   for (const file of ['.gitignore', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
     'frontend/index.html', 'frontend/src', 'frontend/package.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts',
-    'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
+    'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.macos.conf.json', 'src-tauri/build.rs',
     'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs',
     'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
     'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
-    'docs/RELIABILITY.md', 'docs/BRANDING.md',
-    '.github/workflows/windows.yml', '.github/workflows/release.yml']) copy(file)
+    'docs/RELIABILITY.md', 'docs/BRANDING.md', 'docs/MACOS.md',
+    '.github/workflows/windows.yml', '.github/workflows/macos.yml', '.github/workflows/release.yml']) copy(file)
   const edit = (file, fn) => writeFileSync(dest(file), fn(read(dest(file))))
   const configure = (file, fn) => {
     const obj = json(dest(file))
@@ -182,6 +182,7 @@ async function scaffold(o) {
     '在 frontend/brand.json 修改主题色和启动页，参见[品牌与图标](docs/BRANDING.md)。', '',
     '在 frontend/src/app/pages.ts 注册页面，参见[界面组件与示例](docs/UI.md)。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
     '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md) 和 [业务基础设施](docs/SERVICES.md)。', '',
+    'Windows x64 构建 NSIS 安装包，Apple Silicon Mac 构建 .app 和 .dmg。参见 [macOS 指南](docs/MACOS.md)。', '',
     '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。参见[安全模式与诊断](docs/RELIABILITY.md)。', '',
     '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
   ].join('\n'))

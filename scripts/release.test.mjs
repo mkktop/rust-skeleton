@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { source, manifest, publish, file, verifyPublic } from './r2.mjs'
+import { source, manifest, publish, windows, mac, releaseTarget, verifyPublic } from './r2.mjs'
 
 const base = source('https://updates.example.org/tools/demo')
 const release = manifest(base, '1.1.0', 'signature\n', 'notes')
 const bytes = Buffer.from('installer')
 const key = 'tools/demo/latest.json'
-const artifact = 'tools/demo/releases/1.1.0/' + file
+const artifact = 'tools/demo/releases/1.1.0/' + windows.file
 
 test('public downloads must match every byte across chunks and finish at the expected size', async () => {
   const check = (...parts) => verifyPublic(base.href, bytes, (_url, options) => {
@@ -115,4 +115,21 @@ test('resume after interruption only with identical installer', async () => {
     else await assert.rejects(result)
     assert.equal(s3.calls.length, same ? 2 : 1)
   }
+})
+
+test('Apple Silicon updates use their own directory and never replace the Windows manifest', async () => {
+  assert.equal(releaseTarget('darwin', 'arm64'), mac)
+  assert.equal(releaseTarget('win32', 'x64'), windows)
+  assert.throws(() => releaseTarget('darwin', 'x64'))
+  const s3 = bucket('9.0.0')
+  const update = manifest(base, '1.1.0', 'sig', 'notes', mac)
+  const prefix = 'tools/demo/darwin-aarch64/'
+  const path = prefix + 'releases/1.1.0/darwin-aarch64.app.tar.gz'
+  assert.equal(update.platforms['darwin-aarch64'].url, 'https://updates.example.org/' + path)
+  await publish(s3, 'test', base, update, bytes, async () => {})
+  assert.deepEqual(s3.calls.map(c => c.Key), [prefix + 'latest.json', path, prefix + 'latest.json'])
+  update.platforms[mac.key].url = release.platforms[windows.key].url
+  await assert.rejects(publish(s3, 'test', base, update, bytes), /地址不匹配/)
+  update.platforms[windows.key] = release.platforms[windows.key]
+  await assert.rejects(publish(s3, 'test', base, update, bytes), /平台无效/)
 })

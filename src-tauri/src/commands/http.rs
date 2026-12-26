@@ -108,14 +108,14 @@ pub async fn check_service(
         message: "请先保存访问令牌。",
     };
     if authenticated {
-        #[cfg(all(windows, feature = "credentials"))]
+        #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
         {
             let token = super::credentials::token(&_app)?.ok_or(unavailable)?;
             return get_json::<serde_json::Value>(url, Some(&token))
                 .await
                 .map(|_| ());
         }
-        #[cfg(not(all(windows, feature = "credentials")))]
+        #[cfg(not(all(any(windows, target_os = "macos"), feature = "credentials")))]
         return Err(unavailable);
     }
     get_json::<serde_json::Value>(url, None).await.map(|_| ())

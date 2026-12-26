@@ -41,11 +41,11 @@ function desktopFixture(safeMode) {
         case 'creator_pick': return args.icon
           ? { path: 'D:/assets/main.svg', preview: 'data:image/svg+xml,' + encodeURIComponent(
             '<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="24" fill="#087868"/><path d="M28 52l14 14 30-34" stroke="white" stroke-width="8" fill="none"/></svg>') }
-          : { path: 'D:/Workspace', preview: null }
+          : { path: window.projectFolder || 'D:/Workspace', preview: null }
         case 'creator_generate':
           window.project = JSON.parse(JSON.stringify(args.input))
           if (window.conflict) throw 'EXISTS'
-          return 'D:/Workspace/' + args.input.name
+          return (window.projectFolder || 'D:/Workspace') + '/' + args.input.name
         case 'desktop_info': return {
           tray: true, singleInstance: true, windowState: true, shortcut: true, notifications: true,
           tasks: true, dropFiles: true, logViewer: true, sqlite: true, autostart: false,
@@ -284,6 +284,18 @@ test('development wizard validates inputs, handles dependencies and shows startu
   await button('再建一个').click()
   assert.equal(await page.getByLabel('项目名', { exact: true }).inputValue(), '')
   await fits(page)
+})
+
+test('macOS startup commands quote the chosen directory for zsh', async t => {
+  const { page, button } = await setup(t, 960, 720, false, dev)
+  await page.evaluate(() => { window.projectFolder = "/Users/test/Dev's Projects" })
+  await page.getByLabel('项目名', { exact: true }).fill('mac-app')
+  await button('选择目录').click()
+  for (let i = 0; i < 3; i++) await button('下一步').click()
+  await button('生成项目').click()
+  await button('复制启动命令').click()
+  assert.equal(await page.evaluate(() => window.copied),
+    "cd -- '/Users/test/Dev'\\''s Projects/mac-app'\nnpm ci\nnpm run dev")
 })
 
 test('compact wizard keeps the footer visible and preserves data across steps', async t => {

@@ -29,7 +29,7 @@ const features = [
   ['notifications', '系统通知', 'Notifications'], ['drop-files', '文件拖放', 'File drop'],
   ['tasks', '后台任务', 'Background jobs'], ['sqlite', 'SQLite 历史', 'SQLite history'],
   ['settings-transfer', '设置备份', 'Settings backup'], ['http-client', 'HTTPS 客户端', 'HTTPS client'],
-  ['credentials', 'Windows 凭据', 'Windows credentials'],
+  ['credentials', '系统凭据', 'System credentials'],
 ]
 const all = features.map(f => f[0])
 const basic = all.slice(0, 3)
@@ -62,7 +62,14 @@ const accent = computed(() => form.accent.startsWith('#') ? form.accent : theme.
 const logo = computed(() => iconData.value || 'data:image/svg+xml;charset=UTF-8,' +
   encodeURIComponent(mark.replace('#5454db', accent.value)))
 const target = computed(() => folder.value.replace(/[\\/]$/, '') + (folder.value.includes('\\') ? '\\' : '/') + form.name)
-const commands = computed(() => "Set-Location -LiteralPath '" + created.value.replaceAll("'", "''") + "'\nnpm ci\nnpm run dev")
+const commands = computed(() => {
+  const path = created.value
+  // Native absolute paths come from the desktop generator, including spaces and quotes.
+  const changeDir = path.startsWith('/')
+    ? "cd -- '" + path.replaceAll("'", "'\\''") + "'"
+    : "Set-Location -LiteralPath '" + path.replaceAll("'", "''") + "'"
+  return changeDir + '\nnpm ci\nnpm run dev'
+})
 
 function clearSecret() { password.value = confirm.value = '' }
 onDeactivated(clearSecret)
@@ -162,7 +169,7 @@ function reset() {
     <h2>{{ tr('项目已创建', 'Project created') }}</h2>
     <p>{{ created }}</p>
     <p v-if="form.keygen">{{ tr('请单独备份私钥和口令。私钥位于', 'Back up the password and private key separately. Key location') }} ~/.tauri/{{ identifier }}.key</p>
-    <p>{{ tr('复制命令，关闭模板开发程序以释放端口 1420，再在 PowerShell 中运行。', 'Copy the commands, stop the template dev app to free port 1420, then run them in PowerShell.') }}</p>
+    <p>{{ tr('复制命令，关闭模板开发程序以释放端口 1420，再在终端中运行。', 'Copy the commands, stop the template dev app to free port 1420, then run them in your terminal.') }}</p>
     <pre>{{ commands }}</pre>
     <div class="row">
       <button class="primary" @click="copyText(commands, tr('启动命令已复制', 'Commands copied'))"><UiIcon name="copy" />{{ tr('复制启动命令', 'Copy commands') }}</button>

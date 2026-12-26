@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 body, h1, h2, p { margin: 0; }
 body {
-  font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+  font: 14px/1.55 -apple-system, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .shell {

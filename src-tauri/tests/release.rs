@@ -3,8 +3,13 @@ use std::{env, fs, path::PathBuf};
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri_plugin_updater::UpdaterExt;
 
+#[cfg(target_os = "macos")]
+const TARGET: (&str, &str) = ("darwin-aarch64", "darwin-aarch64.app.tar.gz");
+#[cfg(not(target_os = "macos"))]
+const TARGET: (&str, &str) = ("windows-x86_64", "windows-x86_64-setup.exe");
+
 #[test]
-#[ignore = "requires a signed NSIS release"]
+#[ignore = "requires a signed desktop release"]
 fn verify_staged_release() {
     let dir = PathBuf::from(env::var_os("STAGED_RELEASE").unwrap());
     let read = |name: &str| fs::read(dir.join(name)).unwrap();
@@ -21,16 +26,12 @@ fn verify_staged_release() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .build(context)
         .unwrap();
-    let updater = app
-        .updater_builder()
-        .target("windows-x86_64")
-        .build()
-        .unwrap();
+    let updater = app.updater_builder().target(TARGET.0).build().unwrap();
     let release = updater
         .restore_update(manifest.clone())
         .unwrap()
         .expect("expected a newer release");
-    let mut bytes = read("windows-x86_64-setup.exe");
+    let mut bytes = read(TARGET.1);
     release.verify(&bytes).expect("invalid installer signature");
     let mut altered = manifest.clone();
     altered["version"] = format!("{}-test", release.version).into();
@@ -56,7 +57,7 @@ fn verify_local_download(
     use std::time::Duration;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    manifest["platforms"]["windows-x86_64"]["url"] = format!("{base}/installer").into();
+    manifest["platforms"][TARGET.0]["url"] = format!("{base}/installer").into();
     let size = bytes.len();
     let server = std::thread::spawn(move || {
         for body in [serde_json::to_vec(&manifest).unwrap(), bytes] {
@@ -78,7 +79,7 @@ fn verify_local_download(
     tauri::async_runtime::block_on(async {
         let updater = app
             .updater_builder()
-            .target("windows-x86_64")
+            .target(TARGET.0)
             .no_proxy()
             .timeout(Duration::from_secs(10))
             .endpoints(vec![format!("{base}/latest.json").parse().unwrap()])
