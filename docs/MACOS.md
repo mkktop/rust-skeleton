@@ -25,6 +25,8 @@ npm run dev
 
 [CI](../.github/workflows/macos.yml) 在 ARM64 运行器上执行测试、构建并检查架构、签名和磁盘映像。下载产物名为 `macos-arm64-dmg`。CI 和本地默认采用临时签名（ad hoc），供开发验证，下载到其他电脑时可能被 Gatekeeper 拦截。
 
+如果 GitHub 的 ARM64 运行器排队超时，可手动运行该工作流并勾选 `cross`，或在推送的最后一条提交信息中加入 `[mac-cross]`。备用流程使用 Intel Mac 编译相同的 ARM64 目标，检查应用架构、签名和 DMG。单元测试在宿主机上运行，原生更新验签步骤留给 ARM64 运行器。交叉构建不能替代 M 系列真机运行测试。
+
 ## 发布和应用内更新
 
 公开分发前请按 [Tauri 的 Apple 签名与公证指南](https://v2.tauri.app/distribute/sign/macos/) 将 macOS 配置中的 `signingIdentity` 从 `-` 改成自己的 Developer ID Application 身份，配置公证凭据并验证分发包。Apple 代码签名与 Tauri 更新签名用途不同，二者分别配置。
