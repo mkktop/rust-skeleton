@@ -21,6 +21,11 @@ const Logs = defineAsyncComponent(() => import('../features/desktop/Logs.vue'))
 const { info, preferences, busy, error, dark, reload, update } = useSettings()
 const current = ref<number | 'files' | 'logs'>(0)
 const settings = ref(pages.length === 0)
+const section = ref<'general' | 'data' | 'support'>('general')
+function openSettings(target: typeof section.value = 'general') {
+  section.value = target
+  settings.value = true
+}
 const available = ref('')
 const { desktop, error: desktopError, hide, skipped, selection } = useDesktop(() => {
   current.value = 'files'
@@ -30,7 +35,7 @@ const pageTitle = (page: typeof pages[number]) => locale.value === 'en' ? page.t
 const content = ref<HTMLElement>()
 const title = computed(() => settings.value ? t('设置') : current.value === 'files' ? t('文件工作台')
   : current.value === 'logs' ? t('运行日志') : pageTitle(pages[current.value]))
-watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' })
+watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush: 'post' })
 </script>
 
 <template>
@@ -40,7 +45,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
         <img :src="mark" alt="" width="32" height="32">
         <strong :title="product">{{ product }}</strong>
       </div>
-      <div v-if="pages.length || desktop?.dropFiles || desktop?.logViewer" class="nav-group">
+      <div v-if="pages.length || desktop?.dropFiles" class="nav-group">
         <span class="nav-title">{{ t('工作区') }}</span>
         <button v-for="(page, index) in pages" :key="page.title" class="link" :title="pageTitle(page)"
           :aria-label="pageTitle(page)" :aria-current="!settings && current === index ? 'page' : undefined"
@@ -53,15 +58,15 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
           @click="current = 'files'; settings = false">
           <UiIcon name="folder" /><span>{{ t('文件工作台') }}</span>
         </button>
+      </div>
+      <div class="nav-footer">
         <button v-if="desktop?.logViewer" class="link" :title="t('运行日志')" :aria-label="t('运行日志')"
           :aria-current="!settings && current === 'logs' ? 'page' : undefined"
           @click="current = 'logs'; settings = false">
           <UiIcon name="logs" /><span>{{ t('运行日志') }}</span>
         </button>
-      </div>
-      <div class="nav-footer">
         <button class="link" :title="t('设置')" :aria-label="t('设置')"
-          :aria-current="settings ? 'page' : undefined" @click="settings = true">
+          :aria-current="settings ? 'page' : undefined" @click="openSettings(available ? 'support' : 'general')">
           <UiIcon name="settings" /><span>{{ t('设置') }}</span>
           <small v-if="info?.version">{{ available ? t('有更新') : 'v' + info.version }}</small>
         </button>
@@ -72,6 +77,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
         :title="preferences.collapsed ? t('展开侧边栏') : t('收起侧边栏')"
         :aria-label="preferences.collapsed ? t('展开侧边栏') : t('收起侧边栏')"
         @click="update({ collapsed: !preferences.collapsed })"><UiIcon name="panel" /></button>
+      <span class="trail" aria-hidden="true">{{ settings || current === 'logs' ? t('系统') : t('工作区') }}<UiIcon name="next" /></span>
       <h1>{{ title }}</h1>
       <span class="status">{{ preview ? t('浏览器预览') : t('本地运行') }}</span>
       <button v-if="desktop?.tray" class="icon-button" :aria-label="t('隐藏到托盘')" :title="t('隐藏到托盘')" @click="hide">
@@ -87,7 +93,7 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
         <button @click="desktopError = ''">{{ t('关闭') }}</button>
       </div>
       <div v-if="available && !settings" class="notice">
-        {{ t('发现新版本 v') }}{{ available }} <button @click="settings = true">{{ t('查看更新') }}</button>
+        {{ t('发现新版本 v') }}{{ available }} <button @click="openSettings('support')">{{ t('查看更新') }}</button>
       </div>
       <div v-if="error" class="notice" role="alert">
         {{ error }} <button @click="reload">{{ t('重新加载') }}</button>
@@ -106,13 +112,19 @@ watch([current, settings], () => content.value?.scrollTo(0, 0), { flush: 'post' 
         :desktop="desktop" :selection="selection" :skipped="skipped" />
       <Logs v-if="current === 'logs' && !settings" />
       <div v-if="info" v-show="settings" class="page">
-        <SettingsPage :info="info" :busy="busy" @update="update">
-          <UpdateCard :info="info" :busy="busy" @update="update" @available="available = $event" />
-          <DesktopOptions v-if="desktop" :desktop="desktop" :preferences="preferences" :busy="busy"
-            @update="update" @autostart="desktop.autostart = $event" />
-          <DiagnosticsPanel v-if="!preview" />
-          <ServicesPanel v-if="settings && desktop && (desktop.settingsTransfer || desktop.credentials || desktop.httpClient)"
-            :desktop="desktop" :preferences="preferences" :busy="busy" @update="update" />
+        <SettingsPage v-model:section="section" :info="info" :busy="busy" @update="update">
+          <template #support>
+            <UpdateCard :info="info" :busy="busy" @update="update" @available="available = $event" />
+            <DiagnosticsPanel v-if="!preview" />
+          </template>
+          <template #general>
+            <DesktopOptions v-if="desktop" :desktop="desktop" :preferences="preferences" :busy="busy"
+              @update="update" @autostart="desktop.autostart = $event" />
+          </template>
+          <template #data>
+            <ServicesPanel v-if="settings && section === 'data' && desktop && (desktop.settingsTransfer || desktop.credentials || desktop.httpClient)"
+              :desktop="desktop" :preferences="preferences" :busy="busy" @update="update" />
+          </template>
         </SettingsPage>
       </div>
     </main>

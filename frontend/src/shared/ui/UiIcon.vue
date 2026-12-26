@@ -1,5 +1,10 @@
 <script setup lang="ts">
 const paths = {
+  database: 'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 1 0 16 0V6M4 12a8 3 0 1 0 16 0',
+  pulse: 'M2 12h5l3-8 4 16 3-8h5',
+  file: 'M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2ZM13 2v6h6M9 12h6M9 16h4',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  filter: 'M3 5h18M6 12h12M9 19h6',
   panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM9 4v16',
   folder: 'M3 6q0-1 1-1h6l2 3h8q1 0 1 1v10q0 1-1 1H4q-1 0-1-1ZM3 11h18',
   logs: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2Zm2 5 3 3-3 3m6 0h4',

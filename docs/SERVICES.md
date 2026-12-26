@@ -6,10 +6,10 @@
 
 | 功能 | 启用方式 | 入口 |
 | --- | --- | --- |
-| 简体中文、英文 | 内置 | 设置 → 外观 → 界面语言 |
-| 备份或恢复应用偏好 | `settings-transfer` | 设置 → 偏好设置备份 |
-| 令牌管理 | `credentials`，仅 Windows | 设置 → 访问令牌 |
-| 请求 JSON 服务 | `http-client` | 设置 → 服务连接 |
+| 简体中文、英文 | 内置 | 设置 → 常规 → 界面语言 |
+| 备份或恢复应用偏好 | `settings-transfer` | 设置 → 数据与服务 → 偏好设置备份 |
+| 令牌管理 | `credentials`，仅 Windows | 设置 → 数据与服务 → 访问令牌 |
+| 请求 JSON 服务 | `http-client` | 设置 → 数据与服务 → 服务连接 |
 | SQLite 迁移 | `sqlite` | 文件工作台读取或写入任务历史时执行 |
 
 新项目如果只需要原有默认模块加设置备份，可以将 `default` 设为 `["single-instance", "window-state", "log-viewer", "settings-transfer"]`。

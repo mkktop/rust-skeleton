@@ -4,6 +4,14 @@ export type Locale = 'zh-CN' | 'en'
 export const locale = ref<Locale>('zh-CN')
 
 const english = {
+  "系统": "System",
+  "常规": "General",
+  "数据与服务": "Data & services",
+  "更新与诊断": "Updates & diagnostics",
+  "设置分类": "Settings sections",
+  "所有级别": "All levels",
+  "日志级别": "Log level",
+  "选择文件": "Choose files",
   "界面发生异常，可在设置中导出诊断报告。": "An interface error occurred. You can export diagnostics in Settings.",
   "诊断报告已保存": "Diagnostics saved",
   "运行诊断": "Diagnostics",

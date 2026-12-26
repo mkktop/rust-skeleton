@@ -112,9 +112,9 @@ npm run dev
 | 设置备份 | `settings-transfer` | 通过系统文件对话框导入和导出 JSON 偏好 |
 | 服务接入 | `http-client` · `credentials` | 测试 HTTPS 服务连接，使用 Windows 凭据管理器保存访问令牌 |
 
-在「设置 → 外观 → 界面语言」切换简体中文和英文。服务地址、凭据管理、设置备份和数据库迁移详见[业务基础设施](docs/SERVICES.md)。
+在「设置 → 常规 → 界面语言」切换简体中文和英文。服务地址、凭据管理、设置备份和数据库迁移详见[业务基础设施](docs/SERVICES.md)。
 
-正式版异常退出后，下次启动会自动进入[安全模式](docs/RELIABILITY.md)。也可以用 `--safe-mode` 手动启动。在恢复页或「设置 → 运行诊断」导出本地 JSON 报告，保留原设置。报告不包含原始日志和输入内容。
+正式版异常退出后，下次启动会自动进入[安全模式](docs/RELIABILITY.md)。也可以用 `--safe-mode` 手动启动。在恢复页或「设置 → 更新与诊断 → 运行诊断」导出本地 JSON 报告，保留原设置。报告不包含原始日志和输入内容。
 
 `sqlite` 自动启用 `tasks`，后者会启用 `drop-files`。即使选择 `--modules none`，应用仍保留主题、设置、日志写入和更新机制。详见[桌面模块说明](docs/DESKTOP.md)。
 

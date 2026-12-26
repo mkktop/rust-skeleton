@@ -49,6 +49,8 @@ const matches = computed(() => projects.value.filter(p => p.name.includes(query.
 
 ## 布局规则
 
+- [设置页](../frontend/src/features/settings/SettingsPage.vue) 按用途提供 `general`（常规）、`data`（数据与服务）、`support`（更新与诊断）三个插槽。更新组件在切换分组时保持挂载，以便执行启动检查。
+- 筛选表格时将所有筛选条件合并为 `resetKey`。翻页或更改筛选条件后，表格滚回顶部。
 - 使用 [style.css](../frontend/src/app/style.css) 中的 `.panel`、`.panel-heading`、`.primary`、`.outline` 和 `.icon-button` 保持控件一致。颜色优先使用 `--surface`、`--ink`、`--muted`、`--accent`、`--line` 等主题变量。
 - 侧栏在窗口宽度不超过 760 像素时自动收为图标。恢复较大尺寸后沿用用户的折叠偏好。为长文本设置换行策略，在 520 × 480 的最小窗口下检查操作区。
 - 页面切换时会保留已注册页面的草稿。长时间运行的任务应由 Rust 管理，页面重新显示时读取当前状态。

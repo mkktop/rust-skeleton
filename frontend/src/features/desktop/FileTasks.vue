@@ -97,8 +97,17 @@ onUnmounted(() => {
 
 <template>
   <button class="drop" :disabled="waiting" @click="action('pick_files')">
-    <UiIcon name="upload" />
+    <svg class="papers" viewBox="0 0 68 60" aria-hidden="true">
+      <rect x="11" y="9" width="34" height="42" rx="5" transform="rotate(-14 28 30)" fill="var(--hover)" stroke="currentColor" opacity=".65"/>
+      <g transform="rotate(7 37 29)">
+        <path d="M20 10Q20 5 25 5H44L55 16V45Q55 50 50 50H25Q20 50 20 45Z" stroke="currentColor" fill="var(--surface)"/>
+        <path d="M44 5V16H55M28 23H46M28 29H43M28 35H37"/>
+      </g>
+      <circle cx="50" cy="43" r="12" fill="var(--primary)" stroke="var(--surface)" stroke-width="2.5"/>
+      <path d="M50 48V38m-4 4 4-4 4 4" stroke="white" stroke-width="2"/>
+    </svg>
     <span><b>{{ t('拖放文件到窗口，或点击选择') }}</b><small>{{ t('支持多个本地文件，最多 64 个') }}</small></span>
+    <span class="pick"><UiIcon name="folder"/>{{ t('选择文件') }}</span>
   </button>
   <div v-if="error" class="notice" role="alert">{{ error }}</div>
   <div v-if="skipped" class="notice">{{ t('已跳过 {n} 个项目，请检查重复文件、目录和数量上限。', skipped) }}</div>
@@ -114,12 +123,12 @@ onUnmounted(() => {
     <UiTable :label="t('文件列表')" :columns="desktop.tasks ? [t('文件名'), t('大小'), t('处理结果')] : [t('文件名'), t('大小')]"
       :rows="items" :row-key="row => row.id" :empty="t('暂无文件')">
       <template #default="{ row }">
-        <td class="name">{{ row.name }}
+        <td class="name"><div><UiIcon name="file" />{{ row.name }}</div>
           <progress v-if="row.status === 'running'" :aria-label="row.name + t('处理进度')" :max="row.size || 1" :value="row.processed"></progress>
         </td>
         <td>{{ size(row.size) }}</td>
         <td v-if="desktop.tasks">
-          <span :class="row.status">{{ row.status === 'done' ? number.format(row.lines) + ' ' + t('行') : labels[row.status] }}</span>
+          <span :class="row.status"><UiIcon v-if="row.status === 'done'" name="check" />{{ row.status === 'done' ? number.format(row.lines) + ' ' + t('行') : labels[row.status] }}</span>
           <button v-if="['queued', 'running'].includes(row.status)" :disabled="waiting"
             @click="action('cancel_task', row.id)">{{ t('取消') }}</button>
         </td>
@@ -141,15 +150,32 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.drop { width: 100%; padding: 27px 12px; gap: 16px; color: var(--accent); border: 1px dashed color-mix(in srgb, var(--accent) 62%, transparent); background: var(--surface); border-radius: var(--radius); text-align: left; }
-.drop svg { width: 46px; height: 46px; padding: 11px; border-radius: 14px; background: var(--hover); }
-.drop b { font-size: 15px; }
+.drop {
+  width: 100%; flex-shrink: 0; padding: 16px var(--inset); justify-content: flex-start; gap: 17px;
+  color: var(--accent); border: 1px dashed color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: linear-gradient(105deg, color-mix(in srgb, var(--hover) 62%, var(--surface)), var(--surface));
+  border-radius: var(--radius); text-align: left;
+}
+.drop:hover:enabled { border-color: var(--accent); background: var(--hover); }
+.drop .papers { width: 58px; height: 54px; stroke-width: 1.6; }
+.drop b { font-size: 14px; color: var(--ink); font-weight: 600; }
+.pick { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; color: var(--ink); background: var(--surface); padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); white-space: nowrap; box-shadow: var(--shadow); }
 small { color: var(--muted); font-size: 12px; font-weight: 400; }
-.drop small { display: block; margin-top: 3px; }
+.drop small { display: block; margin-top: 4px; }
+h2 small { padding: 0 6px; background: var(--hover); border-radius: 5px; color: var(--accent); font-weight: 550; }
 .actions { display: flex; gap: 5px; }
-td:not(.name) { white-space: nowrap; }
-.name { overflow-wrap: anywhere; width: 55%; }
-.done { color: var(--success); }
+td:not(.name) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.name { overflow-wrap: anywhere; width: 53%; }
+.name div, .done { display: flex; align-items: center; gap: 8px; }
+.name svg { color: var(--muted); width: 16px; }
+.done { color: var(--success); font-weight: 500; justify-content: end; gap: 5px; }
+.done svg { width: 15px; height: 15px; stroke-width: 2.2; }
 .failed { color: var(--error); }
 progress { display: block; width: 100%; height: 6px; margin-top: 8px; }
+@media (max-width: 640px) {
+  .drop { padding: 15px; gap: 11px; }
+  .drop .papers { width: 42px; height: 42px; }
+  .pick { display: none; }
+  .name { width: 44%; }
+}
 </style>

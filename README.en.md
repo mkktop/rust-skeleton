@@ -41,7 +41,7 @@ Rust Skeleton is a Tauri starter for **Windows x64** desktop utilities, file pro
 - **Run file tasks in Rust.** The sample file queue reads in chunks, reports progress and supports cancellation and retries. Only metadata and results cross into the UI.
 - **Ship an installer and updates.** Build an NSIS installer locally. Add Tauri signatures and Cloudflare R2 when you need in-app updates, using the same release scripts locally and in GitHub Actions.
 
-The UI defaults to Simplified Chinese. To switch to English, open **设置 → 外观 → 界面语言** and select **English**. The detailed guides are in Simplified Chinese.
+The UI defaults to Simplified Chinese. To switch to English, open **设置 → 常规 → 界面语言** and select **English**. The detailed guides are in Simplified Chinese.
 
 ## Quick start
 
@@ -116,7 +116,7 @@ The demo enables all 13 modules. Generated apps default to **single instance, wi
 
 See the [services guide](docs/SERVICES.md) for endpoint configuration, credentials, preferences backups and database migrations.
 
-Release builds enter [safe mode](docs/RELIABILITY.md) after an interrupted session. You can also launch with `--safe-mode`. Export a local JSON report from recovery or Settings → Diagnostics. The report excludes raw logs and user input, and your preferences stay intact.
+Release builds enter [safe mode](docs/RELIABILITY.md) after an interrupted session. You can also launch with `--safe-mode`. Export a local JSON report from recovery or Settings → Updates & diagnostics → Diagnostics. The report excludes raw logs and user input, and your preferences stay intact.
 
 `sqlite` enables `tasks`, which enables `drop-files`. With `--modules none`, the app still includes themes, preferences, logging and the updater. See the [desktop module reference](docs/DESKTOP.md).
 

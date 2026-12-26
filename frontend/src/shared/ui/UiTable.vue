@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
   error?: string
   resetKey?: string
 }>(), { pageSize: 8 })
+const wrap = ref<HTMLDivElement>()
 const page = ref(1)
 const size = computed(() => Math.max(1, Math.trunc(props.pageSize) || 1))
 const count = computed(() => Math.max(1, Math.ceil(props.rows.length / size.value)))
@@ -22,6 +23,7 @@ const offset = computed(() => (page.value - 1) * size.value)
 const visible = computed(() => props.rows.slice(offset.value, offset.value + size.value))
 watch(count, max => { page.value = Math.min(page.value, max) })
 watch([() => props.resetKey, size], () => { page.value = 1 })
+watch([page, () => props.resetKey, size], () => wrap.value?.scrollTo(0, 0), { flush: 'post' })
 </script>
 
 <template>
@@ -29,7 +31,7 @@ watch([() => props.resetKey, size], () => { page.value = 1 })
     <slot name="fallback" />
   </UiState>
   <template v-else>
-    <div class="table-wrap">
+    <div ref="wrap" class="table-wrap">
       <table :aria-label="label">
         <thead>
           <tr><th v-for="name in columns" :key="name" scope="col">{{ name }}</th></tr>
@@ -53,8 +55,8 @@ watch([() => props.resetKey, size], () => { page.value = 1 })
 <style scoped>
 .table-wrap { overflow-x: auto; border-radius: 0 0 var(--radius) var(--radius); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; font-variant-numeric: tabular-nums; }
-th { background: var(--background); font-weight: 500; color: var(--muted); font-size: 12px; white-space: nowrap; }
-th, :slotted(td) { border-top: 1px solid var(--divider); padding: 10px 8px; vertical-align: middle; }
+th { background: color-mix(in srgb, var(--background) 74%, var(--surface)); font-weight: 500; color: var(--muted); font-size: 12px; white-space: nowrap; }
+th, :slotted(td) { border-top: 1px solid var(--divider); padding: 9px 8px; vertical-align: middle; }
 th:first-child, :slotted(td:first-child) { padding-left: var(--inset); }
 th:last-child:not(:first-child), :slotted(td:last-child:not(:first-child)) { text-align: right; padding-right: var(--inset); }
 tbody tr:hover { background: color-mix(in srgb, var(--hover) 45%, transparent); }

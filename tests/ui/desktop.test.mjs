@@ -71,7 +71,19 @@ function desktopFixture(safeMode) {
             return ['2026-02-08 10:' + (50 - i) + ':30', file.size, file.lines]
           })
         }
-        case 'recent_logs': return Array.from({ length: 21 }, (_, i) => ' INFO entry-' + (i + 1))
+        case 'recent_logs': return [
+          '2026-02-08T10:50:30.221Z  INFO app: application started version="0.1.0"',
+          '2026-02-08T10:50:31.030Z  INFO settings: preferences loaded',
+          '2026-02-08T10:50:34.190Z  WARN updates: update service unavailable',
+          '2026-02-08T10:51:02.619Z  INFO app: window restored',
+          '2026-02-08T10:51:28.082Z  INFO files: batch started',
+          '2026-02-08T10:51:31.520Z ERROR files: file scan failed',
+          '2026-02-08T10:52:00.814Z  INFO files: retry requested',
+          '2026-02-08T10:52:01.226Z  INFO files: batch completed',
+          '2026-02-08T10:52:46.382Z  INFO settings: settings saved',
+          '2026-02-08T10:53:00.465Z  INFO app: window minimized',
+          ...Array.from({ length: 11 }, (_, i) => ' INFO entry-' + (i + 11)),
+        ]
         case 'analyze_text': {
           const text = args.input.text
           return { charCount: [...text].length, lineCount: text.split('\n').length - Number(!text || text.endsWith('\n')) }
@@ -195,12 +207,24 @@ test('fault reports contain only categories and suppress duplicates', async t =>
   })
   assert.deepEqual(await page.evaluate(() => window.faults), [{ kind: 'script' }, { kind: 'rejection' }])
   await button('设置').click()
+  await button('更新与诊断').click()
   await button('导出诊断报告').click()
   await page.getByText('诊断报告已保存', { exact: true }).waitFor()
 })
 
 test('development wizard validates inputs, handles dependencies and shows startup commands', async t => {
   const { page, button } = await setup(t, 960, 720, false, dev)
+  if (process.env.UI_SHOTS) {
+    await button('选择目录').waitFor()
+    await page.screenshot({ path: process.env.UI_SHOTS + '/start.png' })
+    await button('切换至深色').click()
+    await page.locator('.shell.dark').waitFor()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.screenshot({ path: process.env.UI_SHOTS + '/wide.png' })
+    await page.setViewportSize({ width: 960, height: 720 })
+    await button('切换至浅色').click()
+    await page.locator('.shell:not(.dark)').waitFor()
+  }
   await button('下一步').click()
   await page.getByRole('alert').waitFor()
   await page.getByLabel('项目名', { exact: true }).fill('my-app')
@@ -224,6 +248,7 @@ test('development wizard validates inputs, handles dependencies and shows startu
   await page.setViewportSize({ width: 520, height: 480 })
   await fits(page)
   await button('下一步').click()
+  if (process.env.UI_SHOTS) await page.screenshot({ path: process.env.UI_SHOTS + '/modules.png' })
   await button('精简').click()
   await page.getByLabel('SQLite 历史').check()
   assert.ok(await page.getByLabel('文件拖放').isChecked())
@@ -234,6 +259,8 @@ test('development wizard validates inputs, handles dependencies and shows startu
   assert.ok(!await page.getByLabel('SQLite 历史').isChecked())
   await button('推荐').click()
   await button('下一步').click()
+  await fits(page)
+  if (process.env.UI_SHOTS) await page.screenshot({ path: process.env.UI_SHOTS + '/confirm.png' })
   await page.getByLabel(/R2 公开/).fill('https://example.invalid/my-app/')
   await page.getByLabel('生成应用专属签名密钥').check()
   await button('生成项目').click()
@@ -257,6 +284,27 @@ test('development wizard validates inputs, handles dependencies and shows startu
   await button('再建一个').click()
   assert.equal(await page.getByLabel('项目名', { exact: true }).inputValue(), '')
   await fits(page)
+})
+
+test('compact wizard keeps the footer visible and preserves data across steps', async t => {
+  const { page, button } = await setup(t, 520, 480, false, dev)
+  await button('设置').click()
+  await page.getByRole('combobox').selectOption('en')
+  await button('New project').click()
+  await page.getByLabel('Project name', { exact: true }).fill('compact-notes')
+  await button('Browse').click()
+  for (const label of ['Project', 'Brand', 'Modules', 'Create']) {
+    await page.locator('.steps [aria-current]').filter({ hasText: label }).waitFor()
+    await fits(page)
+    assert.ok(await page.locator('.wizard footer').evaluate(n => {
+      const bounds = n.getBoundingClientRect()
+      return bounds.bottom <= innerHeight && bounds.top >= 0
+    }))
+    if (label !== 'Create') await button('Next').click()
+  }
+  await page.locator('.steps button').filter({ hasText: 'Project' }).click()
+  assert.equal(await page.getByLabel('Project name', { exact: true }).inputValue(), 'compact-notes')
+  assert.equal(await page.evaluate(() => window.commands.includes('creator_generate')), false)
 })
 
 test('editor, undo, clipboard and a preserved draft', async t => {
@@ -301,6 +349,7 @@ test('language, credential isolation, explicit authenticated requests and confir
   await button('Text analysis').click()
   assert.equal(await page.locator('textarea').inputValue(), 'draft')
   await button('Settings').click()
+  await button('Data & services').click()
   const input = page.getByLabel('Access token', { exact: true })
   await input.fill('test-only')
   await button('Save token').click()
@@ -329,9 +378,15 @@ test('language, credential isolation, explicit authenticated requests and confir
 test('pagination, filtering, empty results and keyboard menu', async t => {
   const { page, button } = await setup(t)
   await button('运行日志').click()
+  const levels = page.getByLabel('日志级别')
+  await levels.selectOption('ERROR')
+  await page.getByText('files: file scan failed').waitFor()
+  assert.equal(await page.locator('.logs tbody tr').count(), 1)
+  await levels.selectOption('')
   await button('下一页').click()
   const row = page.locator('code').first()
-  assert.equal((await row.innerText()).trim(), 'INFO entry-11')
+  assert.equal(await row.locator('b').textContent(), 'INFO')
+  assert.equal(await row.locator('span').textContent(), 'entry-11')
   await row.click({ button: 'right' })
   await page.getByRole('menu').waitFor()
   await page.keyboard.press('ArrowDown')
@@ -344,7 +399,11 @@ test('pagination, filtering, empty results and keyboard menu', async t => {
   await page.getByRole('searchbox').fill('no matches')
   await page.getByText('没有匹配的日志').waitFor()
   await button('清除筛选').click()
-  assert.equal((await row.innerText()).trim(), 'INFO entry-1')
+  assert.equal(await row.locator('time').getAttribute('datetime'), '2026-02-08T10:50:30.221Z')
+  assert.equal(await row.locator('span').textContent(), 'app: application started version="0.1.0"')
+  await page.getByRole('button', { name: '第 1 条日志操作' }).click()
+  await page.getByRole('menuitem', { name: '复制此条日志' }).click()
+  assert.equal(await page.evaluate(() => window.copied), '2026-02-08T10:50:30.221Z  INFO app: application started version="0.1.0"')
 })
 
 for (const [width, height] of [[520, 480], [960, 720], [1440, 900]]) {

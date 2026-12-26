@@ -103,25 +103,25 @@ function replaceText(next: string) {
 dl, dd { margin: 0; }
 dl { display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .metric {
-  --tone: #6359da;
+  --tone: var(--accent);
   position: relative;
   isolation: isolate;
-  border: 1px solid color-mix(in srgb, var(--tone) 14%, var(--surface));
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--tone) 5%, var(--surface)), color-mix(in srgb, var(--tone) 12%, var(--surface)));
+  background: linear-gradient(115deg, color-mix(in srgb, var(--tone) 2%, var(--surface)), color-mix(in srgb, var(--tone) 8%, var(--surface)));
+  box-shadow: var(--shadow);
   padding: 18px var(--inset) 16px;
 }
 .metric:nth-child(2) { --tone: #08987d; }
 .metric:nth-child(3) { --tone: #dc881a; }
-.dark .metric { --tone: #9b94ff; }
 .dark .metric:nth-child(2) { --tone: #3fcda9; }
 .dark .metric:nth-child(3) { --tone: #ffb658; }
 dt, label, .tools, footer, footer span { display: flex; align-items: center; }
 dt { color: color-mix(in srgb, var(--tone) 42%, var(--ink)); font-size: 13px; font-weight: 500; gap: 8px; }
 dt svg { color: color-mix(in srgb, var(--tone) 88%, var(--ink)); }
 dd { font-size: clamp(26px, 3.6vw, 36px); font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 8px; line-height: 1.2; letter-spacing: -.7px; }
-.ripple { position: absolute; z-index: -1; right: -4px; bottom: -2px; width: 51%; height: auto; stroke: var(--tone); stroke-width: 1.1; opacity: .24; }
+.ripple { position: absolute; z-index: -1; right: -4px; bottom: -2px; width: 51%; height: auto; stroke: var(--tone); stroke-width: 1.1; opacity: .20; }
 .metric:nth-child(2) .ripple { transform: scaleY(.78); transform-origin: bottom; }
 .metric:nth-child(3) .ripple { transform: rotate(-10deg) translate(5%, 10%); }
 .editor { display: flex; flex-direction: column; flex: 1; container-type: inline-size; }
@@ -140,7 +140,8 @@ textarea {
   width: 100%;
   min-height: 120px;
   font-size: 16px;
-  line-height: 1.95;
+  line-height: 1.9;
+  caret-color: var(--accent);
 }
 textarea::placeholder { color: var(--muted); }
 footer { margin: 0 var(--inset); border-top: 1px solid var(--divider); padding: 14px 0; gap: 14px; flex-wrap: wrap; }

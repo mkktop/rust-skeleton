@@ -62,9 +62,9 @@ async function action(kind: 'autostart' | 'notify') {
 <style scoped>
 .options-card { padding: 16px var(--inset); }
 .options-card div { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; }
-.options-card div + div { border-top: 1px solid var(--line); }
+.options-card div + div { border-top: 1px solid var(--divider); }
 p, kbd { font-size: 13px; margin: 10px 0 0; }
 p:not([role=alert]), kbd { color: var(--muted); }
-kbd { margin-left: 8px; }
+kbd { margin-left: 8px; font: 12px "Cascadia Mono", Consolas, monospace; padding: 2px 6px; background: var(--background); border-radius: 5px; border: 1px solid var(--line); }
 .test { display: inline-flex; padding: 2px 8px; margin-left: 6px; font-size: 13px; color: var(--accent); }
 </style>
