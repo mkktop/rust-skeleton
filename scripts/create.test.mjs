@@ -186,3 +186,19 @@ test('upgrade previews changes and protects locally edited sources', () => {
   assert.equal(run(cwd,'../after','--apply').status,0)
   assert.equal(readFileSync(current,'utf8'),readFileSync(next,'utf8'))
 })
+
+test('display defaults and Windows effect are generated from validated options', () => {
+  const run = make('display', '--name','display-test','--home','home','--layout','top','--radius','8',
+    '--titlebar','custom','--effect','mica','--density','compact')
+  assert.equal(run.status, 0, run.stderr)
+  assert.deepEqual(json('display/frontend/display.json'), {
+    home:'home', layout:'top', radius:8, titlebar:'custom', effect:'mica', density:'compact',
+  })
+  const win = json('display/src-tauri/tauri.conf.json').app.windows[0]
+  assert.ok(win.transparent)
+  assert.deepEqual(win.windowEffects.effects,['mica'])
+  for (const [key, value] of [['layout','unknown'],['radius','25'],['effect','other']]) {
+    assert.notEqual(make('bad-option','--name','bad-option','--' + key,value).status,0)
+    assert.ok(!existsSync(join(temp,'bad-option')))
+  }
+})

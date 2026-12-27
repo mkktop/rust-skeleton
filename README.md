@@ -64,7 +64,7 @@ npm ci
 
 1. **基本信息**　填写项目名、显示名称、唯一应用标识和版本。选择父目录，向导会在其中新建项目文件夹。
 2. **品牌外观**　选择方形 PNG 或 SVG，预览配色和启动页。生成后仍可[修改图标和主题](docs/BRANDING.md)。
-3. **功能模块**　选择「精简」「推荐」或「全部」，再按需调整。想参考完整的 Rust 与 Vue 调用示例，可以勾选保留「文本统计」。
+3. **功能模块**　可选精简、推荐、全部或四种应用场景，再搜索模块、查看依赖并选择启动首页。想参考完整的 Rust 与 Vue 调用示例，可以勾选保留「文本统计」。
 4. **生成配置**　核对路径，按需初始化 Git。暂时不用在线更新时，留空 R2 目录，点击「生成项目」。
 
 向导只生成源码。复制结果页的启动命令，在模板终端按 `Ctrl+C` 停止开发进程，再粘贴运行。假设新项目与模板同级，名为 `batch-tools`，从模板目录启动它的命令如下。
@@ -87,7 +87,7 @@ npm run dev
 
 命令行默认安装依赖、构建前端并检查 Rust 编译。上例生成一个带托盘、单实例和日志查看器的应用。选择 `sqlite` 会自动启用后台任务和文件拖放，启动后打开「文件工作台」即可处理文件。
 
-**首次启动看到设置页是正常的。** 新项目默认移除文本统计示例和创建向导。注册[第一个业务页面](#添加第一个业务页面)后，它就会成为启动页。想保留文本统计示例，可在创建命令中加 `--example`。
+**没有业务页时，默认打开概览或任务中心。** 新项目默认移除文本统计示例和创建向导。注册[第一个业务页面](#添加第一个业务页面)后，它就会成为启动页。想保留文本统计示例，可在创建命令中加 `--example`。
 
 <details>
 <summary><strong>生成器参数与默认值</strong></summary>
@@ -170,7 +170,7 @@ flowchart LR
 1. 在 [app-core](crates/app-core/src/text_stats.rs) 编写业务函数与单元测试。核心库可以单独执行 `cargo test -p app-core`。
 2. 在 [commands](src-tauri/src/commands/text_stats.rs) 校验输入并转换返回值，在 [lib.rs](src-tauri/src/lib.rs) 注册命令。示例将输入限制为 1 MiB。
 3. 在 [api.ts](frontend/src/features/text_stats/api.ts) 封装调用，让 [Vue 页面](frontend/src/features/text_stats/TextStats.vue) 使用类型明确的结果。
-4. 在 [pages.ts](frontend/src/app/pages.ts) 注册标题、图标和组件。应用框架自动显示页面标题。第一项是启动页，列表为空时打开设置。
+4. 在 [pages.ts](frontend/src/app/pages.ts) 注册标题、图标和组件。应用框架自动显示页面标题。第一项是启动页，列表为空时打开概览或任务中心。
 
 新项目自带[通用界面组件](docs/UI.md)。可以从可筛选的分页表格示例开始，复用表单、开关、确认框、右键菜单和操作提示。
 
@@ -179,6 +179,7 @@ flowchart LR
 <details>
 <summary><strong>设置、日志和本地数据</strong></summary>
 
+- 按 `Ctrl+K` 搜索页面或切换主题。设置中的「配色与布局」可调整导航方式、间距、圆角和命令快捷键。详情见[界面指南](docs/UI.md)。
 - 设置页可切换浅色、深色或跟随系统，查看配置文件与日志目录的实际路径。浏览器预览使用独立的 `localStorage`。
 - 桌面偏好保存在 `settings.json`。文件损坏时先使用默认值，首次保存前备份为 `settings-*.bak`。遇到未知配置版本时暂停写入。
 - 日志按天轮换，最多保留 7 个文件。避免记录输入正文、签名私钥或访问凭据。
@@ -222,6 +223,6 @@ cargo test --workspace --locked
 npm run build:web
 ```
 
-修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。模板的 Windows CI 也会运行这些测试。测试使用前端构建产物，模拟桌面命令，覆盖深浅主题、三种窗口尺寸、分页、菜单、设置、安全模式和异常上报。
+运行 `npm run test:unit` 检查模块依赖、预设、配色和缓存。修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。模板的 Windows CI 也会运行这些测试。测试使用前端构建产物，模拟桌面命令，覆盖深浅主题、三种窗口尺寸、分页、菜单、设置、安全模式和异常上报。
 
 在 [Issues](https://github.com/mkktop/rust-skeleton/issues) 报告问题时，请附上 Windows 版本、启用的模块、复现步骤和已脱敏的错误信息。当前签名发布目标为 Windows x64，macOS 和 Linux 尚未完成打包与更新验证。

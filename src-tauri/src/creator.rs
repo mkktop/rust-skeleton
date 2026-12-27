@@ -101,6 +101,8 @@ pub struct Project {
     url: String,
     keygen: bool,
     password: String,
+    #[serde(default)]
+    display: Option<serde_json::Value>,
 }
 
 fn destination(folder: &Path, name: &str) -> Result<PathBuf, &'static str> {
@@ -139,7 +141,7 @@ fn generate(
         "no-splash": !input.splash, "tagline": input.tagline,
         "modules": if input.modules.is_empty() { "none".into() } else { input.modules.join(",") },
         "git": input.git, "example": input.example, "r2-url": input.url,
-        "keygen": input.keygen, "password": input.password
+        "keygen": input.keygen, "password": input.password, "display": input.display
     });
     // Neither paths nor secrets become shell arguments. Only the bundled template script can run.
     let mut command = Command::new("node");
@@ -249,4 +251,31 @@ mod tests {
         std::fs::create_dir(project).unwrap();
         assert_eq!(destination(folder.path(), "my-app"), Err("EXISTS"));
     }
+}
+
+#[tauri::command]
+pub async fn creator_environment() -> Result<[bool; 4], &'static str> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let available = |name: &str| {
+            let mut cmd = Command::new(name);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x08000000);
+            }
+            cmd.arg("--version")
+                .output()
+                .is_ok_and(|s| s.status.success())
+        };
+        [
+            available("node"),
+            available("cargo"),
+            available("git"),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../node_modules/@tauri-apps/cli/tauri.js")
+                .is_file(),
+        ]
+    })
+    .await
+    .map_err(|_| "SOURCE")
 }

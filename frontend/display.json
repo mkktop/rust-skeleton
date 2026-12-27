@@ -1,0 +1,8 @@
+{
+  "layout": "sidebar",
+  "density": "normal",
+  "radius": 13,
+  "home": "auto",
+  "titlebar": "native",
+  "effect": "none"
+}

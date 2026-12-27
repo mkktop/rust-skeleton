@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Appearance from './Appearance.vue'
+import { appearance, shortcut, defaults as initialDisplay } from '../../app/display'
 import { t } from '../../shared/i18n'
 import { computed, ref } from 'vue'
 import UiIcon from '../../shared/ui/UiIcon.vue'
@@ -38,9 +40,10 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
   <section v-if="section === 'general'" class="panel card">
     <div class="row">
       <h2>{{ t('外观') }}</h2>
+      <Appearance/>
       <button class="reset" :disabled="busy" @click="reset?.open()"><UiIcon name="undo" />{{ t('恢复默认设置') }}</button>
     </div>
-    <ConfirmDialog ref="reset" :title="t('恢复默认设置？')" :confirm="t('确认恢复')" @confirm="emit('update', defaults)">
+    <ConfirmDialog ref="reset" :title="t('恢复默认设置？')" :confirm="t('确认恢复')" @confirm="appearance = { ...initialDisplay }; shortcut = 'Ctrl+K'; emit('update', defaults)" >
       {{ t('外观和应用内偏好将恢复到初始状态。系统登录启动项、文件和任务记录会保留。') }}
     </ConfirmDialog>
     <div class="options" role="group" :aria-label="t('主题')">
@@ -60,7 +63,7 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
         <option value="en">English</option>
       </select>
     </label>
-    <div class="row">
+    <div v-if="appearance.layout === 'sidebar'" class="row">
       <span>{{ t('收起侧边栏') }}</span>
       <UiSwitch :label="t('收起侧边栏')" :model-value="info.preferences.collapsed"
         :disabled="busy" @update:model-value="emit('update', { collapsed: $event })" />

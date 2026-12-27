@@ -89,7 +89,7 @@ npm run dev
 
 The CLI installs dependencies, builds the frontend and checks the Rust workspace. This example enables a system tray, single-instance behavior and a log viewer. Selecting `sqlite` also enables background jobs and file drop. Open **Files** to process a batch.
 
-**A new app opens on Settings by default.** Generated projects omit the wizard and, by default, the text analysis example. The [first page you register](#add-a-page) becomes the start page. Pass `--example` when creating the project to keep text analysis.
+**A new app without a business page opens Overview or Task Center.** Generated projects omit the wizard and, by default, the text analysis example. The [first page you register](#add-a-page) becomes the start page. Pass `--example` when creating the project to keep text analysis.
 
 <details>
 <summary><strong>Generator options and defaults</strong></summary>
@@ -172,7 +172,7 @@ Follow the text analysis example from a pure Rust function to a working view.
 1. Implement and test the logic in [app-core](crates/app-core/src/text_stats.rs). Run `cargo test -p app-core` independently of the UI.
 2. Validate input and serialize results in [commands](src-tauri/src/commands/text_stats.rs). Register the command in [lib.rs](src-tauri/src/lib.rs). The example limits input to 1 MiB.
 3. Wrap the call in [api.ts](frontend/src/features/text_stats/api.ts) and consume the typed result in the [Vue component](frontend/src/features/text_stats/TextStats.vue).
-4. Register the title, icon and component in [pages.ts](frontend/src/app/pages.ts). The shell displays the page title. The first entry opens on launch. An empty list opens Settings.
+4. Register the title, icon and component in [pages.ts](frontend/src/app/pages.ts). The shell displays the page title. The first entry opens on launch. An empty list opens Overview or Task Center.
 
 Generated apps include [shared UI components](docs/UI.md). Start with the searchable table example and reuse the form controls, dialogs, context menus and feedback messages.
 
@@ -181,6 +181,7 @@ For a batch processor, replace the chunk processing logic in [file_scan.rs](crat
 <details>
 <summary><strong>Settings, logs and local storage</strong></summary>
 
+- Press `Ctrl+K` to search pages and actions. Under Settings → Colors and layout, change the accent, radius, density, palette shortcut and navigation layout.
 - Settings shows the configuration and log paths along with system, light and dark theme options. Browser preview uses separate `localStorage`.
 - Desktop preferences live in `settings.json`. If the file is corrupt, the app uses defaults and creates a `settings-*.bak` backup before saving. An unknown schema version suspends writes.
 - Logs rotate daily with up to seven files retained. Keep input contents, private keys and access credentials out of logs.

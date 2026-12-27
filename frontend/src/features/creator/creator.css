@@ -1,5 +1,5 @@
 form, .result { width: 100%; max-width: 880px; margin-inline: auto; overflow-wrap: anywhere; }
-.wizard { --sheet-pad: clamp(22px, 3vw, 36px); display: flex; flex-direction: column; max-height: calc(100dvh - var(--bar) - 2 * var(--pad)); }
+.wizard { --sheet-pad: clamp(22px, 3vw, 36px); display: flex; flex-direction: column; max-height: calc(100dvh - var(--bar) - var(--top) - var(--foot) - 2 * var(--pad)); }
 .intro, .steps, .steps div, .steps b, .row, footer, .local { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .intro { justify-content: space-between; min-height: 94px; margin: -10px 0 14px; }
 .intro h2 { font-size: clamp(24px, 2.7vw, 31px); letter-spacing: -.025em; font-weight: 680; }
@@ -118,4 +118,17 @@ footer .primary { margin-left: auto; min-width: 111px; gap: 13px; padding: 9px 1
   .path, input:not([type=checkbox],[type=color]) { padding-block: 7px; }
   label, .field { gap: 5px; }
   footer { padding-block: 10px; }
+}
+select { background:var(--surface); border:1px solid var(--line); padding:10px; border-radius:8px; color:var(--ink); font:inherit; min-width:0 }
+h3 { font-size:13px; margin:0 0 9px; color:var(--muted) }
+.features small { display:block; color:var(--muted); font-size:11px; margin-top:3px }
+.checks { display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px }
+progress { width:100%; height:6px; flex:none }
+.brand-tabs { gap:3px; margin-top:-8px }
+.brand-tabs [aria-pressed=true] { color:var(--accent); background:var(--hover); font-weight:600 }
+@media (min-width:820px) and (max-height:760px) {
+  .intro { min-height:74px; margin-bottom:8px }
+  .intro :deep(svg) { max-height:80px }
+  .steps,footer { padding-block:12px }
+  fieldset { gap:14px; padding-block:16px }
 }

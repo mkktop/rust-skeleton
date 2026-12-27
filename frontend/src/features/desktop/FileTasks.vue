@@ -9,10 +9,9 @@ import UiIcon from '../../shared/ui/UiIcon.vue'
 import type { Desktop } from './useDesktop'
 
 const props = defineProps<{ desktop: Desktop; selection: number; skipped: number }>()
-const labels = computed(() => ({ ready: t('待处理'), queued: t('排队中'), running: t('处理中'), paused: t('已暂停'), done: t('已完成'),
-  cancelling: t('正在取消'), cancelled: t('已取消'), failed: t('读取失败') }))
-import type { Item as FileItem } from '../../shared/contracts'
-const items = ref<FileItem[]>([])
+import { useTasks, statusText as labels } from '../tools/center'
+const store = useTasks()
+const items = computed(() => Array.from(store.files.values()))
 const history = ref<[string, number, number][]>([])
 const error = ref('')
 const historyLoading = ref(true)
@@ -23,20 +22,8 @@ const pending = computed(() => items.value.filter(f => ['ready', 'failed', 'canc
 const skipped = ref(props.skipped)
 const number = computed(() => new Intl.NumberFormat(locale.value))
 const size = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
-const listeners: UnlistenFn[] = []
-let revision = 0
 let unlisten: UnlistenFn | undefined
 let disposed = false
-
-async function refresh() {
-  const request = ++revision
-  try {
-    const result = await invoke<FileItem[]>('list_files')
-    if (disposed || request !== revision) return
-    items.value = result
-    if (__TASKS__) void import('../tools/center').then(({ setFiles }) => { if (request === revision) setFiles(result) })
-  } catch (cause) { error.value = errorMessage(cause) }
-}
 
 async function readHistory() {
   const request = ++historyRevision
@@ -59,29 +46,17 @@ async function action(command: 'clear_files' | 'start_tasks' | 'cancel_task' | '
   try {
     const count = await invoke<number>(command, { id, paused })
     if (command === 'copy_files' && count != null) toast(t('已复制 {n} 个文件', count))
-    await refresh()
+    await store.refresh()
   } catch (cause) { error.value = errorMessage(cause) }
   finally { waiting.value = false }
 }
 
 watch(() => props.selection, () => {
   skipped.value = props.skipped
-  void refresh()
 })
 const fileTools = __FILE_TOOLS__
 import { toast } from '../../shared/ui/toast'
 onMounted(async () => {
-  if (props.desktop.tasks) {
-    try {
-      listeners.push(await listen<FileItem>('task-progress', ({ payload }) => {
-        const i = items.value.findIndex(item => item.id === payload.id)
-        if (i >= 0 && items.value[i].status === 'running') items.value[i] = payload
-      }))
-      listeners.push(await listen('tasks-changed', refresh))
-    } catch (cause) { error.value = errorMessage(cause) }
-    if (disposed) { listeners.forEach(stop => stop()); return }
-  }
-  void refresh()
   if (props.desktop.sqlite) {
     try {
       unlisten = await listen('history-changed', readHistory)
@@ -92,7 +67,6 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   disposed = true
-  listeners.forEach(stop => stop())
   unlisten?.()
 })
 </script>
@@ -115,7 +89,7 @@ onUnmounted(() => {
     <button class="outline" :disabled="waiting" @click="action('pick_folder')">{{ t('选择文件夹') }}</button>
     <button class="outline" :disabled="waiting || !items.length" @click="action('copy_files')">{{ t('批量复制') }}</button>
   </div>
-  <div v-if="error"  class="notice" role="alert">{{ error }}</div>
+  <div v-if="error || store.error" class="notice" role="alert">{{ error || store.error }}<button @click="store.refresh">{{ t('刷新') }}</button></div>
   <div v-if="skipped" class="notice">{{ t('已跳过 {n} 个项目，请检查重复文件、目录和数量上限。', skipped) }}</div>
   <section v-if="items.length" class="panel">
     <div class="panel-heading">

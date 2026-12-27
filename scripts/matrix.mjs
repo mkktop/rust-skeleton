@@ -17,7 +17,7 @@ for (const preset of selected ? [selected] : presets) {
   const npm = (...args) => run(process.execPath,process.env.npm_execpath,...args)
   try {
     const flags = preset === 'recommended' ? [] : ['--modules',preset]
-    if (preset === 'all') flags.push('--example')
+    if (preset === 'all') flags.push('--example','--layout','top','--home','home','--effect','mica','--titlebar','custom')
     execFileSync(process.execPath,['scripts/create.mjs','--skip-check','--dir',cwd,'--name','matrix-' + preset,...flags],{stdio:'inherit'})
     npm('ci','--no-audit','--no-fund')
     npm('run','add','--','page','downloads','下载列表','Downloads')

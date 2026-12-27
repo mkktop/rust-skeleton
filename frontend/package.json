@@ -7,8 +7,13 @@
     "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@lucide/vue": "^1.96.0",
     "@tauri-apps/api": "^2.13.0",
-    "vue": "^3.5.48"
+    "@vueuse/core": "^14.4.0",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.48",
+    "vue-router": "^4.6.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.4",

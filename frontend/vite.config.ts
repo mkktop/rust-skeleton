@@ -53,5 +53,7 @@ export default defineConfig({
       handler: () => [{ tag: 'style', children: ':root{' + theme + '}', injectTo: 'head-prepend' }],
     },
   }],
+  // Avoid a dev-server reload (and loss of wizard state) on first navigation.
+  optimizeDeps: { include: ['@lucide/vue','@vueuse/core','pinia','vue-router', ...(existsSync(new URL('./src/features/creator', import.meta.url)) ? ['zod'] : [])] },
   server: { host: '127.0.0.1', port: 1420, strictPort: true },
 })

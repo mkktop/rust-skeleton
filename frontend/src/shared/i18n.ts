@@ -53,3 +53,7 @@ const errors: Record<string, string> = {
 export function commandMessage(code: string, message: string) {
   return locale.value === 'en' && Object.hasOwn(errors, code) ? errors[code] : message
 }
+
+export function tr(zh: string, en: string) {
+  return locale.value === 'en' ? en : zh
+}
