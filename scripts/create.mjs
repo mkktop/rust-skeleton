@@ -6,11 +6,13 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
+import { platforms } from './platforms.mjs'
 import { providers } from './channels.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
-const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'github-repo', 'static-url', 'primary', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
+const defaultPlatform = process.platform === 'darwin' ? 'macos' : 'windows'
+const strings = ['platform', 'name', 'product', 'id', 'version', 'dir', 'r2-url', 'github-repo', 'static-url', 'primary', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
 const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
 const catalog = JSON.parse(readFileSync(join(root, 'frontend/modules.json'), 'utf8'))
 const preset = catalog.recommended.join(',')
@@ -31,6 +33,7 @@ async function ask() {
   const yes = async label => /^(y|yes|是)$/i.test(await field(label + ' (y/N)'))
   try {
     const name = await field('项目名，例如 mkk-tools')
+    const platform = await field('目标平台（windows、macos 或 both）', defaultPlatform)
     const product = await field('应用名称', name)
     const id = await field('应用标识', 'com.example.' + name)
     const version = await field('初始版本', '0.1.0')
@@ -48,13 +51,15 @@ async function ask() {
     const primary = [github,url,custom].filter(Boolean).length > 1 ? await field('主更新源（github、r2 或 custom）',github ? 'github' : 'r2') : ''
     const keygen = url || custom || github ? await yes('生成新的签名密钥') : false
     const git = await yes('初始化 Git 仓库')
-    return { name, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
+    return { name, platform, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
       'r2-url': url, 'github-repo':github, 'static-url':custom, primary, keygen, git, modules: selected }
   } finally { input.close() }
 }
 
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i
 function validate(o) {
+  o.platform ??= defaultPlatform
+  platforms(o.platform)
   if (!Object.hasOwn(accents, o.accent) && !/^#[a-f0-9]{6}$/i.test(o.accent)) throw Error('请选择预设配色或填写 #RRGGBB')
   if (typeof o.tagline !== 'string' || [...o.tagline].length > 64 || /[\u0000-\u001f]/u.test(o.tagline))
     throw Error('请使用不超过 64 个字符的单行副标题')
@@ -89,6 +94,7 @@ function validate(o) {
   }
   if (!/^([0-9]|1[0-9]|2[0-4])$/.test(String(display.radius))) throw Error('请使用 0 至 24 的圆角')
   display.radius = Number(display.radius)
+  if (o.platform === 'macos') Object.assign(display, { titlebar:'native', effect:'none' })
   o.display = display
   const selected = o.modules ?? preset
   o.modules = selected === 'all' ? modules : selected === 'none' ? [] :
@@ -164,17 +170,24 @@ async function render(o, dir, key) {
     'frontend/index.html', 'frontend/src', 'frontend/package.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts',
     'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
     'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs', 'scripts/channels.mjs', 'scripts/github.mjs',
-    'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
+    'scripts/platforms.mjs', 'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
     'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
     'docs/RELIABILITY.md', 'docs/BRANDING.md',
-    '.github/workflows/windows.yml', '.github/workflows/release.yml']) copy(file)
+    '.github/workflows/release.yml']) copy(file)
+  writeJson(dest('desktop-targets.json'), { platform:o.platform })
+  if (o.platform !== 'macos') copy('.github/workflows/windows.yml')
+  if (o.platform !== 'windows') {
+    copy('.github/workflows/macos.yml')
+    copy('src-tauri/tauri.macos.conf.json')
+    copy('scripts/mac-smoke.mjs')
+  }
   const edit = (file, fn) => writeFileSync(dest(file), fn(read(dest(file))))
   const configure = (file, fn) => {
     const obj = json(dest(file))
     fn(obj)
     writeJson(dest(file), obj)
   }
-  edit('.github/workflows/windows.yml', text => text.split('  # Generated projects omit')[0].trimEnd() + '\n')
+  if (o.platform !== 'macos') edit('.github/workflows/windows.yml', text => text.split('  # Generated projects omit')[0].trimEnd() + '\n')
   const ui = o.name + '-frontend'
   configure('package.json', pkg => {
     pkg.name = o.name
@@ -193,7 +206,11 @@ async function render(o, dir, key) {
   configure('src-tauri/tauri.conf.json', cfg => {
     cfg.productName = cfg.app.windows[0].title = o.product
     cfg.identifier = o.id
+    if (o.platform === 'macos') cfg.bundle.targets = ['app','dmg']
     if (o.display.effect !== 'none') {
+      if (o.platform === 'both') {
+        configure('src-tauri/tauri.macos.conf.json', mac => { mac.app = structuredClone(cfg.app) })
+      }
       cfg.app.windows[0].transparent = true
       cfg.app.windows[0].windowEffects = { effects:[o.display.effect] }
     }
@@ -274,7 +291,7 @@ try {
     o['skip-check'] = true
     if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
   }
-  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
+  if (o.help) console.log('npm run create -- --name my-tool [--platform windows|macos|both] [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
   else {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name

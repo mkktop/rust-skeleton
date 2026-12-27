@@ -5,6 +5,7 @@ import { source, manifest, publish, file, verifyPublic } from './r2.mjs'
 const base = source('https://updates.example.org/tools/demo')
 const release = manifest(base, '1.1.0', 'signature\n', 'notes')
 const bytes = Buffer.from('installer')
+const files = new Map([[file,bytes]])
 const key = 'tools/demo/latest.json'
 const artifact = 'tools/demo/releases/1.1.0/' + file
 
@@ -53,7 +54,7 @@ test('promote only verified bytes, preserving concurrent writes', async () => {
   for (const version of [null, '1.0.9']) {
     const s3 = bucket(version)
     const verified = []
-    await publish(s3, 'test', base, release, bytes, async (url, body) => {
+    await publish(s3, 'test', base, release, files, async (url, body) => {
       verified.push(url)
       if (url.endsWith('/latest.json')) {
         assert.deepEqual(JSON.parse(body), release)
@@ -77,12 +78,12 @@ test('do not promote over a different application in the same bucket prefix', as
   const s3 = { send: async () => ({
     ETag: '"existing"', Body: { transformToString: async () => '{"version":"1.0.0","appId":"org.other"}' },
   }) }
-  await assert.rejects(publish(s3, 'test', base, { ...release, appId: 'org.demo' }, bytes), /其他应用/)
+  await assert.rejects(publish(s3, 'test', base, { ...release, appId: 'org.demo' }, files), /其他应用/)
 })
 
 test('report a stale public manifest separately after a successful write', async () => {
   const s3 = bucket('1.0.0')
-  await assert.rejects(publish(s3, 'test', base, release, bytes, url => {
+  await assert.rejects(publish(s3, 'test', base, release, files, url => {
     if (url.endsWith('latest.json')) throw Error('stale')
   }), /已写入清单/)
   assert.equal(s3.calls.at(-1).Key, key)
@@ -90,14 +91,14 @@ test('report a stale public manifest separately after a successful write', async
 
 test('public read failure keeps previous manifest intact', async () => {
   const s3 = bucket('1.0.0')
-  await assert.rejects(publish(s3, 'test', base, release, bytes, () => { throw Error('offline') }), /offline/)
+  await assert.rejects(publish(s3, 'test', base, release, files, () => { throw Error('offline') }), /offline/)
   assert.deepEqual(s3.calls.map(c => c.Key), [key, artifact])
 })
 
 test('reject identical or older versions before writing', async () => {
   for (const version of ['1.1.0', '1.2.0']) {
     const s3 = bucket(version)
-    await assert.rejects(publish(s3, 'test', base, release, bytes))
+    await assert.rejects(publish(s3, 'test', base, release, files))
     assert.equal(s3.calls.length, 1)
   }
 })
@@ -110,7 +111,7 @@ test('resume after interruption only with identical installer', async () => {
       if (command.input.Body) throw Object.assign(new Error(), { $metadata: { httpStatusCode: 412 } })
       return { Body: { transformToByteArray: async () => same ? bytes : Buffer.from('other') } }
     } }
-    const result = publish(client, 'test', base, release, bytes, async () => {})
+    const result = publish(client, 'test', base, release, files, async () => {})
     if (same) await result
     else await assert.rejects(result)
     assert.equal(s3.calls.length, same ? 2 : 1)
@@ -118,7 +119,7 @@ test('resume after interruption only with identical installer', async () => {
 })
 
 import { createHash } from 'node:crypto'
-import { providers, target, endpoint, metadata } from './channels.mjs'
+import { providers, target, endpoint, metadata, combine } from './channels.mjs'
 import { publishGithub } from './github.mjs'
 
 const github = providers({ github:'org/demo' })[0]
@@ -146,7 +147,7 @@ test('R2 beta publication never writes the stable pointer', async () => {
   const provider = providers({baseUrl:base.href})[0]
   const data = metadata(provider,'1.2.0-beta.3','signature','','org.demo')
   const s3 = bucket(null)
-  await publish(s3,'bucket',target(provider,data.version).base,data,bytes,async () => {})
+  await publish(s3,'bucket',target(provider,data.version).base,data,files,async () => {})
   assert.equal(s3.calls[2].Key,'tools/demo/beta/latest.json')
   assert.equal(s3.calls[1].Key,'tools/demo/beta/releases/1.2.0-beta.3/'+file)
 })
@@ -180,13 +181,13 @@ function githubFixture(latest, options = {}) {
       assert.equal(url,api+'/releases/123')
       assert.equal(init.method,'PATCH')
       assert.deepEqual(JSON.parse(init.body), { draft:false, make_latest:dest.beta?'false':'true' })
-      assert.equal(assets.size,3)
+      assert.equal(assets.size,options.count ?? 3)
       return Response.json({})
     }
     assert.equal(init.headers,undefined)
     assert.equal(init.redirect,'manual')
     if (url === endpoint(github)) return Response.redirect(dest.latest)
-    if ([dest.latest,dest.url].includes(url)) return Response.redirect('https://' + (options.cdn || 'release-assets.githubusercontent.com') + '/' + path.pathname.split('/').pop())
+    if (url.startsWith(dest.directory.href)) return Response.redirect('https://' + (options.cdn || 'release-assets.githubusercontent.com') + '/' + path.pathname.split('/').pop())
     assert.equal(path.host,'release-assets.githubusercontent.com')
     return new Response(assets.get(path.pathname.slice(1)))
   }
@@ -197,7 +198,7 @@ test('publish a draft after all digests match, beta never replaces GitHub Latest
   for (const version of ['1.2.0','1.3.0-beta.1']) {
     const latest = githubData(version)
     const { assets, mock } = githubFixture(latest)
-    await publishGithub(github,latest,bytes,'test-token',commit,mock)
+    await publishGithub(github,latest,files,'test-token',commit,mock)
     assert.deepEqual(JSON.parse(assets.get('latest.json').toString()),latest)
     assert.equal(assets.get(file+'.sig').toString(),'signed\n')
   }
@@ -208,7 +209,7 @@ test('stop before promotion on tag mismatch, downgrade, conflicting draft or cor
   for (const options of [{commit:'b'.repeat(40)}, {digest:'invalid'},
     {list:[{tag_name:'v1.3.0',prerelease:false}]}, {list:[{tag_name:'v1.2.0',draft:true}]}]) {
     const { mock,calls } = githubFixture(latest,options)
-    await assert.rejects(publishGithub(github,latest,bytes,'test-token',commit,mock))
+    await assert.rejects(publishGithub(github,latest,files,'test-token',commit,mock))
     assert.ok(!calls.some(([method]) => method === 'PATCH'))
   }
 })
@@ -216,6 +217,36 @@ test('stop before promotion on tag mismatch, downgrade, conflicting draft or cor
 test('GitHub public verification never follows an untrusted redirect', async () => {
   const latest = githubData('1.2.0')
   const { mock, calls } = githubFixture(latest,{cdn:'other.example.org'})
-  await assert.rejects(publishGithub(github,latest,bytes,'test-token',commit,mock),/尚未确认/)
+  await assert.rejects(publishGithub(github,latest,files,'test-token',commit,mock),/尚未确认/)
   assert.ok(!calls.some(([,path]) => path === '/latest.json'))
+})
+
+import { platforms } from './platforms.mjs'
+
+test('one manifest promotes all signed architectures and both disk images together', async () => {
+  const builds = platforms('both')
+  const packages = new Map()
+  for (const { file, dmg } of builds) {
+    packages.set(file,Buffer.from(file))
+    if (dmg) packages.set(dmg,Buffer.from(dmg))
+  }
+  const parts = provider => builds.map(({id}) => metadata(provider,'2.0.0','sig-'+id,'notes','org.demo',undefined,id))
+  const latest = combine(parts(github),builds)
+  assert.equal(latest.platforms['darwin-aarch64'].url,'https://github.com/org/demo/releases/download/v2.0.0/darwin-aarch64.app.tar.gz')
+  const { assets, mock } = githubFixture(latest,{count:9})
+  await publishGithub(github,latest,packages,'test-token',commit,mock)
+  for (const [name,bytes] of packages) assert.deepEqual(assets.get(name),bytes)
+  assert.equal(assets.get('darwin-x86_64.app.tar.gz.sig').toString(),'sig-darwin-x86_64\n')
+  const staticParts = parts(providers({baseUrl:base.href})[0])
+  const s3 = bucket(null)
+  await publish(s3,'test',base,combine(staticParts,builds),packages,async () => {})
+  assert.equal(s3.calls.at(-1).Key,key)
+  assert.equal(s3.calls.length,7)
+  const macOnly = combine(staticParts.slice(1),platforms('macos'))
+  assert.equal(macOnly.platforms['windows-x86_64'],undefined)
+  assert.throws(() => combine(staticParts.slice(1),builds))
+  assert.throws(() => combine([staticParts[0],staticParts[0],staticParts[2]],builds))
+  assert.throws(() => combine([{...staticParts[0],appId:'other'},...staticParts.slice(1)],builds))
+  packages.delete('darwin-x86_64.dmg')
+  await assert.rejects(publishGithub(github,latest,packages,'test-token',commit,mock),/缺少/)
 })

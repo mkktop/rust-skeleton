@@ -1,4 +1,4 @@
-name: Windows signed release
+name: Desktop signed release
 on:
   push:
     tags:
@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: windows-release
+  group: desktop-release
   cancel-in-progress: false
 
 env:
@@ -29,11 +29,12 @@ env:
   TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
 
 jobs:
-  package:
-    runs-on: windows-latest
-    environment: signing
+  plan:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.validate.outputs.version }}
+      matrix: ${{ steps.validate.outputs.matrix }}
+      publisher: ${{ steps.validate.outputs.publisher }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,12 +45,33 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - id: validate
-        shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Choose a vX.Y.Z tag' }
-          npm run release:plan -- --tag "$env:GITHUB_REF_NAME"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "version=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_OUTPUT
+          test "$GITHUB_REF_TYPE" = tag
+          npm run release:plan -- --tag "$GITHUB_REF_NAME"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { platforms } from './scripts/platforms.mjs'
+          const include = platforms().map(({id,runner}) => ({id,runner}))
+          console.log('matrix=' + JSON.stringify({ include }))
+          console.log('publisher=' + include[0].runner)
+          JS
+
+  package:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    environment: signing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
       - run: rustup component add rustfmt clippy
       - run: npm run check
       - run: npm run test:create --if-present
@@ -59,22 +81,30 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - name: Build and sign
-        run: npm run release:prepare -- --tag "$env:GITHUB_REF_NAME"
+        shell: bash
+        run: npm run release:prepare -- --tag "$GITHUB_REF_NAME"
         env:
+          EXPECTED_PLATFORM: ${{ matrix.id }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-x64-${{ steps.validate.outputs.version }}
-          path: target/updates/${{ steps.validate.outputs.version }}/
+          name: signed-${{ matrix.id }}-${{ needs.plan.outputs.version }}
+          path: target/updates/${{ needs.plan.outputs.version }}/
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
   publish:
-    needs: package
+    needs: [plan, package]
     if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && vars.R2_AUTO_PUBLISH == 'true')
-    runs-on: windows-latest
+    runs-on: ${{ needs.plan.outputs.publisher }}
     environment: production
     steps:
       - uses: actions/checkout@v7
@@ -87,10 +117,12 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v8
         with:
-          name: windows-x64-${{ needs.package.outputs.version }}
-          path: target/updates/${{ needs.package.outputs.version }}
+          pattern: signed-*-${{ needs.plan.outputs.version }}
+          merge-multiple: true
+          path: target/updates/${{ needs.plan.outputs.version }}
       - name: Verify the downloaded package and publish to R2
-        run: npm run release:publish -- --provider r2 --tag "$env:GITHUB_REF_NAME"
+        shell: bash
+        run: npm run release:publish -- --provider r2 --tag "$GITHUB_REF_NAME"
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -100,9 +132,9 @@ jobs:
   publish_github:
     permissions:
       contents: write
-    needs: package
+    needs: [plan, package]
     if: (github.event_name == 'workflow_dispatch' && inputs.publish_github) || (github.event_name == 'push' && vars.GH_RELEASE_AUTO_PUBLISH == 'true')
-    runs-on: windows-latest
+    runs-on: ${{ needs.plan.outputs.publisher }}
     environment: production
     steps:
       - uses: actions/checkout@v7
@@ -115,9 +147,11 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v8
         with:
-          name: windows-x64-${{ needs.package.outputs.version }}
-          path: target/updates/${{ needs.package.outputs.version }}
+          pattern: signed-*-${{ needs.plan.outputs.version }}
+          merge-multiple: true
+          path: target/updates/${{ needs.plan.outputs.version }}
       - name: Verify and publish signed GitHub Release
-        run: npm run release:publish -- --provider github --tag "$env:GITHUB_REF_NAME"
+        shell: bash
+        run: npm run release:publish -- --provider github --tag "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
