@@ -1,4 +1,5 @@
-import { source, file, manifest } from './r2.mjs'
+import { source, manifest } from './r2.mjs'
+import { windows, platform } from './platforms.mjs'
 import { versionNumber } from './version.mjs'
 
 export function repository(name) {
@@ -7,7 +8,7 @@ export function repository(name) {
   return name
 }
 
-// Build a single signed installer. Each provider gets its own pinned manifest URL.
+// Each provider gets its own pinned manifest URL.
 export function providers(config, env = {}) {
   const github = env.UPDATE_GITHUB_REPOSITORY || config.github
   const r2 = env.UPDATE_BASE_URL || config.baseUrl
@@ -33,22 +34,39 @@ export function endpoint(provider) {
   return new URL(provider.repo ? 'releases/latest/download/latest.json' : 'latest.json', provider.base).href
 }
 
-export function target(provider, version) {
+export function target(provider, version, id = windows) {
   const beta = versionNumber(version).includes('-beta.')
   const base = beta && !provider.repo ? new URL('beta/', provider.base) : provider.base
   const path = provider.repo ? 'releases/download/v' + version + '/' : 'releases/' + version + '/'
   return {
-    base, beta, url: new URL(path + file, base).href,
+    base, beta, directory: new URL(path, base), url: new URL(path + platform(id).file, base).href,
     latest: new URL((provider.repo ? path : '') + 'latest.json', base).href,
   }
 }
 
-export function metadata(provider, version, signature, notes, appId, date) {
-  const dest = target(provider, version)
-  const data = manifest(dest.base, version, signature, notes)
-  data.platforms['windows-x86_64'].url = dest.url
+export function metadata(provider, version, signature, notes, appId, date, id = windows) {
+  const dest = target(provider, version, id)
+  const data = manifest(dest.base, version, signature, notes, id)
+  data.platforms[id].url = dest.url
   data.appId = appId
   if (date) data.pub_date = date
   if (Buffer.byteLength(JSON.stringify(data,null,2)) > 256 * 1024) throw Error('更新清单过大，请缩短更新说明')
   return data
+}
+
+export function combine(manifests, expected) {
+  const [first] = manifests
+  const platforms = {}
+  for (const item of manifests) {
+    const [id] = Object.keys(item.platforms)
+    if (item.version !== first.version || item.appId !== first.appId || item.notes !== first.notes ||
+        Object.keys(item.platforms).length !== 1 || platforms[id] || !expected.some(p => p.id === id)) {
+      throw Error('各平台的发布信息不一致')
+    }
+    platforms[id] = item.platforms[id]
+  }
+  if (!first || manifests.length !== expected.length) throw Error('平台发布包不完整')
+  const latest = { ...first, platforms }
+  if (Buffer.byteLength(JSON.stringify(latest,null,2)) > 256 * 1024) throw Error('更新清单过大')
+  return latest
 }

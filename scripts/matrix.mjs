@@ -37,11 +37,11 @@ for (const preset of selected ? [selected] : presets) {
       execFileSync(process.execPath,[join(cwd,'node_modules/@tauri-apps/cli/tauri.js'),'signer','generate','--ci','--password',password,'-w',key],{ cwd,env,stdio:'pipe' })
       npm('run','release:version','--','beta','--notes','CI beta verification')
       const version = '0.1.1-beta.1'
-      const isolated = { ...env, TAURI_SIGNING_PUBLIC_KEY:readFileSync(key+'.pub','utf8').trim(),
+      const isolated = { ...env, RELEASE_OUTPUT_ROOT:parent, TAURI_SIGNING_PUBLIC_KEY:readFileSync(key+'.pub','utf8').trim(),
         TAURI_SIGNING_PRIVATE_KEY:key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD:password }
       for (const key of ['UPDATE_BASE_URL','UPDATE_GITHUB_REPOSITORY','UPDATE_PRIMARY','UPDATE_STATIC_URL']) delete isolated[key]
       execFileSync(process.execPath,['scripts/release.mjs','prepare','--tag','v'+version],{env:isolated,cwd,stdio:'inherit'})
-      const stage = join(env.CARGO_TARGET_DIR,'updates',version)
+      const stage = join(parent,'updates',version)
       const release = JSON.parse(readFileSync(join(stage,'latest.json'),'utf8'))
       assert.equal(release.platforms['windows-x86_64'].url,'https://github.com/example/demo/releases/download/v'+version+'/windows-x86_64-setup.exe')
       // The custom provider only writes local files. Repeat verification without signing credentials.

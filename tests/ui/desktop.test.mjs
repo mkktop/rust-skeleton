@@ -240,6 +240,7 @@ test('development wizard validates inputs, handles dependencies and shows startu
   }
   await button('下一步').click()
   await page.getByRole('alert').waitFor()
+  await page.getByLabel('目标平台').selectOption('both')
   await page.getByLabel('项目名', { exact: true }).fill('my-app')
   await page.getByLabel('应用名称').fill('我的应用')
   await button('选择目录').click()
@@ -306,6 +307,7 @@ test('development wizard validates inputs, handles dependencies and shows startu
   await button('复制启动命令').click()
   const data = await page.evaluate(() => ({ project: window.project, copied: window.copied }))
   assert.deepEqual(data.project.modules, ['single-instance', 'window-state', 'log-viewer'])
+  assert.equal(data.project.platform, 'both')
   assert.equal(data.project.id, 'com.example.my-app')
   assert.equal(data.project.accent, 'jade')
   assert.equal(data.project.display.layout, 'top')

@@ -237,9 +237,25 @@ pub fn cancel_update(service: State<'_, UpdateService>) {
 
 #[tauri::command]
 pub async fn install_update(
+    _app: AppHandle,
     version: String,
     service: State<'_, UpdateService>,
 ) -> Result<(), CommandError> {
+    // A loose development executable must never be treated as an installed bundle.
+    #[cfg(target_os = "macos")]
+    {
+        let executable = std::env::current_exe().map_err(|_| stale())?;
+        if !executable.parent().is_some_and(|path| {
+            path.ends_with("Contents/MacOS")
+                && path
+                    .ancestors()
+                    .nth(2)
+                    .and_then(|p| p.extension())
+                    .is_some_and(|ext| ext == "app")
+        }) {
+            return Err(error("UPDATE_INSTALL", "请先将应用安装到应用程序目录。"));
+        }
+    }
     let mut slot = service.pending.try_lock().map_err(|_| busy())?;
     let pending = slot
         .as_ref()
@@ -254,6 +270,8 @@ pub async fn install_update(
         error("UPDATE_INSTALL", "安装程序启动失败，请重新检查更新。")
     })?;
     *slot = None;
+    #[cfg(target_os = "macos")]
+    _app.request_restart();
     Ok(())
 }
 

@@ -4,9 +4,10 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri_plugin_updater::UpdaterExt;
 
 #[test]
-#[ignore = "requires a signed NSIS release"]
+#[ignore = "requires a signed desktop release"]
 fn verify_staged_release() {
     let dir = PathBuf::from(env::var_os("STAGED_RELEASE").unwrap());
+    let platform = env::var("STAGED_PLATFORM").unwrap();
     let read = |name: &str| fs::read(dir.join(name)).unwrap();
     let overlay: serde_json::Value = serde_json::from_slice(&read("updater.json")).unwrap();
     let manifest: serde_json::Value = serde_json::from_slice(&read("latest.json")).unwrap();
@@ -23,14 +24,14 @@ fn verify_staged_release() {
         .unwrap();
     let updater = app
         .updater_builder()
-        .target("windows-x86_64")
+        .target(platform.as_str())
         .build()
         .unwrap();
     let release = updater
         .restore_update(manifest.clone())
         .unwrap()
         .expect("expected a newer release");
-    let mut bytes = read("windows-x86_64-setup.exe");
+    let mut bytes = read(&env::var("STAGED_FILE").unwrap());
     release.verify(&bytes).expect("invalid installer signature");
     let mut altered = manifest.clone();
     altered["version"] = format!("{}-test", release.version).into();
@@ -40,7 +41,7 @@ fn verify_staged_release() {
     assert!(release.verify(&bytes).is_err());
     bytes[0] ^= 1;
     #[cfg(debug_assertions)]
-    verify_local_download(&app, manifest, bytes);
+    verify_local_download(&app, manifest, bytes, &platform);
 }
 
 // Exercise the actual HTTP client with a short-lived, loopback-only fixture.
@@ -50,13 +51,14 @@ fn verify_local_download(
     app: &tauri::App<tauri::test::MockRuntime>,
     mut manifest: serde_json::Value,
     bytes: Vec<u8>,
+    platform: &str,
 ) {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::time::Duration;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    manifest["platforms"]["windows-x86_64"]["url"] = format!("{base}/installer").into();
+    manifest["platforms"][platform]["url"] = format!("{base}/installer").into();
     let size = bytes.len();
     let server = std::thread::spawn(move || {
         for body in [serde_json::to_vec(&manifest).unwrap(), bytes] {
@@ -76,9 +78,15 @@ fn verify_local_download(
         }
     });
     tauri::async_runtime::block_on(async {
+        let sandbox = tempfile::tempdir().unwrap();
+        let bundle = sandbox.path().join("Fixture.app");
+        let binary = bundle.join("Contents/MacOS/fixture");
+        fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        fs::write(&binary, "old").unwrap();
         let updater = app
             .updater_builder()
-            .target("windows-x86_64")
+            .executable_path(&binary)
+            .target(platform)
             .no_proxy()
             .timeout(Duration::from_secs(10))
             .endpoints(vec![format!("{base}/latest.json").parse().unwrap()])
@@ -93,6 +101,20 @@ fn verify_local_download(
             .unwrap();
         assert_eq!(received, size);
         assert_eq!(verified.len(), size);
+        #[cfg(target_os = "macos")]
+        if platform.starts_with("darwin-") {
+            release.install(verified).expect("replace temporary app");
+            assert!(!binary.exists());
+            assert!(bundle.join("Contents/Info.plist").is_file());
+            assert!(
+                std::process::Command::new("codesign")
+                    .args(["--verify", "--deep", "--strict"])
+                    .arg(&bundle)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
     });
     server.join().unwrap();
 }

@@ -157,7 +157,7 @@
   "访问令牌": "Access token",
   "读取状态": "Check status",
   "移除令牌": "Remove token",
-  "保存在 Windows 凭据管理器中。": "Stored in Windows Credential Manager.",
+  "保存在系统凭据存储中（Windows 凭据管理器或 macOS 钥匙串）。": "Stored in Windows Credential Manager or macOS Keychain.",
   "已保存，输入新令牌可替换": "Saved. Enter a new token to replace it",
   "输入 API 令牌": "Enter an API token",
   "替换令牌": "Replace",

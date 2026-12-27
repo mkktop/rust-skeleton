@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import semver from 'semver'
 import { repository, target, endpoint } from './channels.mjs'
-import { file, verifyPublic } from './r2.mjs'
+import { artifacts } from './platforms.mjs'
+import { verifyPublic } from './r2.mjs'
 
-export async function verifyGithub(provider, latest, bytes, request = fetch) {
+export async function verifyGithub(provider, latest, files, request = fetch) {
   const dest = target(provider, latest.version)
   const get = async (url, options) => {
     const read = path => request(path, { ...options, redirect: 'manual' })
@@ -23,16 +24,16 @@ export async function verifyGithub(provider, latest, bytes, request = fetch) {
     return read(asset.href)
   }
   await verifyPublic(dest.beta ? dest.latest : endpoint(provider), Buffer.from(JSON.stringify(latest,null,2)), get)
-  await verifyPublic(dest.url, bytes, get)
+  for (const { url, bytes } of artifacts(latest,files,dest.directory)) await verifyPublic(url,bytes,get)
 }
 
 // Never forward the publishing token to an asset URL or follow an API redirect.
-export async function publishGithub(provider, latest, bytes, token, commit, request = fetch) {
+export async function publishGithub(provider, latest, files, token, commit, request = fetch) {
   const repo = repository(provider.repo)
   const dest = target(provider, latest.version)
   const tag = 'v' + latest.version
-  const platform = latest.platforms['windows-x86_64']
-  if (platform.url !== dest.url || !token || !/^[0-9a-f]{40}$/.test(commit)) throw Error('GitHub 发布参数无效')
+  const packages = artifacts(latest,files,dest.directory)
+  if (!token || !/^[0-9a-f]{40}$/.test(commit)) throw Error('GitHub 发布参数无效')
   async function api(path, method = 'GET', data, type) {
     const host = type ? 'uploads.github.com' : 'api.github.com'
     const response = await request('https://' + host + '/repos/' + repo + path, {
@@ -44,11 +45,12 @@ export async function publishGithub(provider, latest, bytes, token, commit, requ
     return response.json()
   }
   if ((await api('/commits/' + tag)).sha !== commit) throw Error('GitHub 版本标签与当前提交不一致')
-  const assets = [
-    [file, bytes, 'application/octet-stream'],
-    [file + '.sig', Buffer.from(platform.signature + '\n'), 'text/plain'],
-    ['latest.json', Buffer.from(JSON.stringify(latest, null, 2)), 'application/json'],
-  ]
+  const assets = []
+  for (const { name, bytes, signature } of packages) {
+    assets.push([name, bytes, 'application/octet-stream'])
+    if (signature) assets.push([name + '.sig', Buffer.from(signature + '\n'), 'text/plain'])
+  }
+  assets.push(['latest.json', Buffer.from(JSON.stringify(latest, null, 2)), 'application/json'])
   const payload = { tag_name:tag, name:tag, body:latest.notes, prerelease:dest.beta }
   let draft
   for (let page = 1; ; page++) {
@@ -77,6 +79,6 @@ export async function publishGithub(provider, latest, bytes, token, commit, requ
     }
   }
   await api('/releases/' + draft.id, 'PATCH', { draft:false, make_latest:dest.beta ? 'false' : 'true' })
-  try { await verifyGithub(provider, latest, bytes, request) }
+  try { await verifyGithub(provider, latest, files, request) }
   catch { throw Error('GitHub Release 已发布，公网尚未确认，请重试 release:verify -- --provider github --remote') }
 }

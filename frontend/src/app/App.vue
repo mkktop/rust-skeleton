@@ -22,6 +22,7 @@ import DesktopOptions from '../features/desktop/DesktopOptions.vue'
 import { useDesktop } from '../features/desktop/useDesktop'
 
 import config from '../../../src-tauri/tauri.conf.json'
+const macOS = navigator.platform.startsWith('Mac')
 const guideKey = config.identifier + '.welcome'
 const welcome = ref(false)
 if (__ONBOARDING__ && __GENERATED__) {
@@ -76,7 +77,7 @@ function command(id: string) {
 
 <template>
   <div class="shell" :class="[appearance.layout !== 'sidebar' && appearance.layout, appearance.density, { dark, collapsed: preferences.collapsed && appearance.layout === 'sidebar',
-    glass: display.effect !== 'none' }]" :style="style">
+    glass: !macOS && display.effect !== 'none' }]" :style="style">
     <nav v-if="appearance.layout !== 'single'" :aria-label="t('侧边栏')" class="sidebar" :class="{ narrow:narrowNav }">
       <div class="brand">
         <img :src="mark" alt="" width="32" height="32">
@@ -111,7 +112,7 @@ function command(id: string) {
         :title="dark ? t('切换至浅色') : t('切换至深色')" @click="update({ theme: dark ? 'light' : 'dark' })">
         <UiIcon :name="dark ? 'sun' : 'moon'" />
       </button>
-      <WindowButtons v-if="display.titlebar === 'custom' && !preview" ref="controls"/>
+      <WindowButtons v-if="!macOS && display.titlebar === 'custom' && !preview" ref="controls"/>
     </header>
     <main ref="content">
       <div v-if="welcome" class="notice">

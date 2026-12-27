@@ -1,6 +1,30 @@
-# Windows 版本发布
+# 桌面版本发布
 
-适用于 Windows x64 的 NSIS 安装包。在项目根目录执行 `npm ci`，安装 Rust stable MSVC、rustfmt 和 Clippy。首次签名请准备公开更新源和项目专属签名密钥。仅预览或整理版本时，无需签名密钥和 R2 账户。
+在项目根目录执行 `npm ci`，安装 Rust stable、rustfmt 和 Clippy。Windows x64 使用 MSVC，macOS 使用 Xcode 和对应架构的原生工具链。首次签名请准备公开更新源和项目专属签名密钥。仅预览或整理版本时，无需签名密钥和 R2 账户。
+
+## 平台和签名
+
+创建向导和 `--platform windows|macos|both` 决定生成的 CI 工作流和 `desktop-targets.json` 中的发布范围。默认按开发机选择，模板仓库本身使用 `both`。每个构建任务只打包本机架构。macOS 目标包含 Apple Silicon 和 Intel 两项。执行 `npm run build` 可在当前系统试装，Mac 产物在 `target/release/bundle/macos/` 和 `target/release/bundle/dmg/`。
+
+| 更新清单平台 | 在线更新文件 | 首次安装 |
+| --- | --- | --- |
+| `windows-x86_64` | `windows-x86_64-setup.exe` | 同一份 NSIS 安装包 |
+| `darwin-aarch64` | `darwin-aarch64.app.tar.gz` | `darwin-aarch64.dmg` |
+| `darwin-x86_64` | `darwin-x86_64.app.tar.gz` | `darwin-x86_64.dmg` |
+
+macOS 用户从对应 DMG 把应用拖到「应用程序」再打开。更新时 Tauri 验证与版本绑定的签名，替换应用包后请求重启。钥匙串访问受系统授权控制。保持应用标识、开发者身份和更新公钥稳定。
+
+### Apple 生产签名和公证
+
+macOS 发布需在 `signing` 环境配置以下 Secrets。本机发布使用对应的环境变量。Apple 开发者凭据与 Tauri 更新密钥分别管理。
+
+| 名称 | 内容 |
+| --- | --- |
+| `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD` | 含私钥的 Developer ID Application 证书导出为 P12 后的 Base64 内容和导出口令。本机已在钥匙串安装证书时可省略这两项 |
+| `APPLE_SIGNING_IDENTITY` | 钥匙串中的完整 `Developer ID Application: … (TEAMID)` 身份 |
+| `APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID` | Apple 账号、用于公证的 App 专用密码和团队 ID |
+
+Tauri 启用强化运行时，签名并公证应用。脚本检查应用票据，提交 DMG 公证并装订票据，然后将 .app 归档并用 Tauri 独立签名。缺少生产签名身份或公证校验失败时停止。普通 macOS CI 用临时密钥、临时钥匙串和 ad hoc 签名测试打包、下载、验签和临时应用替换，不向 Apple 或发布源提交产物。
 
 ## 选择更新源
 
@@ -35,8 +59,8 @@ npm run create -- --name desk-notes --github-repo my-org/desk-notes --keygen
 ### GitHub Releases
 
 1. 配置仓库名、公钥和下文列出的签名密钥。确保发布目标是当前仓库。应用版本、Git 标签和已推送的提交必须一致。
-2. 使用下文的 GitHub Actions 发布，或在对应标签的 Windows 工作区执行 `npm run release:prepare`。本地发布进程需要具有目标仓库 Contents 写权限的 `GH_TOKEN`，执行 `npm run release:publish -- --provider github`。不需要将令牌写进项目。
-3. 发布脚本拒绝同通道的同版本或旧版本。它先创建草稿，核对安装包、签名、清单三份附件的大小与 GitHub 返回的 SHA-256 摘要，再公开发布。若上传中断，可使用同一份归档重试。已有草稿内容冲突时先检查草稿，脚本不会覆盖附件。
+2. 使用下文的 GitHub Actions 发布，或在对应标签的各平台工作区分别执行 `npm run release:prepare`。本地发布进程需要具有目标仓库 Contents 写权限的 `GH_TOKEN`，执行 `npm run release:publish -- --provider github`。不需要将令牌写进项目。
+3. 发布脚本拒绝同通道的同版本或旧版本。它先创建草稿，核对所有安装包、更新签名和统一清单的大小与 GitHub 返回的 SHA-256 摘要，再公开发布。若上传中断，可使用同一份归档重试。已有草稿内容冲突时先检查草稿，脚本不会覆盖附件。
 4. 使用 `npm run release:verify -- --provider github --remote` 复核公网清单和安装包。公开后公网读回失败时，先检查缓存、仓库可见性和附件，无需重发同一版本。
 
 ### Stable 与 Beta
@@ -53,9 +77,9 @@ npm run release:version -- beta --notes "测试新的导出流程"
 | 来源 | Stable | Beta |
 | --- | --- | --- |
 | GitHub | `releases/latest/download/latest.json` | 公开 API 最近 100 条 Release 中版本号最高的 `vX.Y.Z-beta.N` 预发布附件，不更改 Latest |
-| R2 和自定义 HTTPS | `latest.json` 和 `releases/<版本>/windows-x86_64-setup.exe` | 在相同结构前增加 `beta/` |
+| R2 和自定义 HTTPS | `latest.json` 和 `releases/<版本>/<平台文件>` | 在相同结构前增加 `beta/` |
 
-GitHub 安装包固定在同一仓库的 `releases/download/v<版本>/windows-x86_64-setup.exe`。客户端核对应用标识、通道、版本和路径，GitHub 附件仅允许跳转到受支持的 GitHub 文件域名。R2 和自定义目录必须可直接访问。GitHub API 可能限流，可配置备用镜像。
+GitHub 安装包固定在同一仓库的 `releases/download/v<版本>/<平台文件>`。客户端核对应用标识、通道、版本和路径，GitHub 附件仅允许跳转到受支持的 GitHub 文件域名。R2 和自定义目录必须可直接访问。GitHub API 可能限流，可配置备用镜像。
 
 ### 镜像与自定义服务器
 
@@ -81,7 +105,9 @@ npm run release:plan -- patch --notes "修复设置保存问题"
 npm run release -- patch --notes "修复设置保存问题"
 ```
 
-第二条命令将版本升到 `0.1.1`，依次跑发布脚本测试、Rust 格式检查、Clippy、工作区测试、前端类型检查与构建，生成 NSIS 安装包，签名后由 Tauri 更新器做本机下载和验签。首次分发若要使用当前版本，直接执行 `npm run release`。
+第二条命令将版本升到 `0.1.1`，依次跑发布脚本测试、Rust 格式检查、Clippy、工作区测试、前端类型检查与构建，生成本机安装包，签名后由 Tauri 更新器做本机下载和验签。首次分发若要使用当前版本，直接执行 `npm run release`。
+
+跨平台发布时只升版一次。在各台构建机检出相同提交，使用同一组公开来源、更新密钥和版本说明，分别执行 `npm run release:prepare`。将对应版本的产物目录合并，保留 macOS 架构子目录，执行 `npm run release:verify`。发布脚本会检查所有已选平台并汇总为每个来源一份 `latest.json`。缺少任意目标或说明不一致时停止发布。
 
 默认只在本地生成文件。检查安装包与更新说明后，用 `release:publish` 选择发布目标。使用 GitHub 时请先用 `release:version` 升版、提交并推送对应标签，再从同一提交打包。
 
@@ -103,7 +129,7 @@ npm run release -- patch --notes "修复设置保存问题"
 
 ## GitHub Actions
 
-普通分支、拉取请求和手动检查运行 [windows.yml](../.github/workflows/windows.yml)，生成普通安装包，无需发布凭据。正式签名使用 [release.yml](../.github/workflows/release.yml)。在 GitHub 仓库的 Settings 中配置以下内容。
+普通分支、拉取请求和手动检查按平台运行 `windows.yml` 和 `macos.yml`，无需发布凭据。正式签名使用 [release.yml](../.github/workflows/release.yml)。在 GitHub 仓库的 Settings 中配置以下内容。
 
 | 位置 | 名称和用途 |
 | --- | --- |
@@ -115,13 +141,13 @@ npm run release -- patch --notes "修复设置保存问题"
 建议保护 `v*` 标签，限制两个环境允许使用的标签，并为生产发布设置审批。详见 [GitHub Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) 和 [工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)。
 
 1. 用 `release:version` 整理版本，检查改动并提交。在对应提交上创建并推送与版本严格一致的标签，例如 `v0.1.1`。可先运行 `npm run release:plan -- --tag v0.1.1` 核对。
-2. 默认只运行检查和签名。通过后保留名为 `windows-x64-0.1.1` 的构建产物 14 天。需要长期留档时另行备份整份产物。
-3. 如需手动触发，选择 **Windows signed release** 工作流并指定版本标签。勾选 `publish` 会上传到 R2，勾选 `publish_github` 会发布到 GitHub Releases。两者使用同一签名产物。若要上线之前已经验收的那一份包，下载该次产物，按下节恢复并执行 `release:publish`。
+2. 默认只运行检查和签名。通过后保留各平台的 `signed-<平台>-<版本>` 构建产物 14 天。需要长期留档时另行备份整份产物。
+3. 如需手动触发，选择 **Desktop signed release** 工作流并指定版本标签。勾选 `publish` 会上传到 R2，勾选 `publish_github` 会发布到 GitHub Releases。两者使用同一签名产物。若要上线之前已经验收的那一份包，下载该次产物，按下节恢复并执行 `release:publish`。
 4. 上传任务在独立运行器中下载本次签名产物，用项目公钥重新验签后上传。仅 GitHub 发布任务申请 `contents: write`，使用工作流自带的令牌。上传任务无需签名私钥。
 
 ## 产物与故障恢复
 
-默认目录为 `target/updates/<版本>/`。设置了 `CARGO_TARGET_DIR` 时使用 Cargo 的实际输出目录。目录包含 `windows-x86_64-setup.exe`、对应的 `.sig`、`latest.json`、公开配置 `updater.json`、`release-notes.md` 和 `SHA256SUMS`。恢复归档时切到相同版本的源码，把这些文件直接放在版本目录下，运行 `npm run release:verify`。
+默认目录为 `target/updates/<版本>/`。设置了 `CARGO_TARGET_DIR` 时使用 Cargo 的实际输出目录。Windows 文件直接放在版本目录，macOS 文件分别放在 `darwin-aarch64/` 和 `darwin-x86_64/` 子目录。每个平台包含对应的安装包、更新文件和 `.sig`、`latest.json`、公开配置 `updater.json`、`release-notes.md` 和 `SHA256SUMS`。恢复归档时切到相同版本的源码，将所有归档按原结构解压到版本目录，运行 `npm run release:verify`。
 
 - **检查、打包或验签失败**。一体化发布命令捕获错误后会还原本次改写且未被继续编辑的版本文件。临时的 `.building-*` 目录不参与上传。进程被强制终止时，请核对三个版本文件再继续。
 - **同版本目录已存在**。脚本拒绝覆盖。优先验签并复用已有包。若需要更改已发布的内容，升版后再构建。
@@ -129,4 +155,4 @@ npm run release -- patch --notes "修复设置保存问题"
 - **清单已写入，公网核对失败**。先检查 CDN 缓存和域名映射，再运行 `npm run release:verify -- --remote`。若其他任务已发布更高版本，停止重试旧版。
 - **需要撤回改动**。用更高版本发布修复。已安装客户端会拒绝降级。
 
-本机验签测试会检查篡改安装包和版本号两种情况，测试中不会运行安装程序。首次上线前还应在独立 Windows 测试机上执行 [客户端验收](R2-UPDATES.md#5-客户端验收)。
+本机验签测试会检查篡改安装包和版本号两种情况，在 Mac 上还会安装到临时应用包并验证代码签名。首次上线前还应在各平台的独立测试机上执行 [客户端验收](R2-UPDATES.md#5-客户端验收)。

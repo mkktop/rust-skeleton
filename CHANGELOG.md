@@ -2,6 +2,8 @@
 
 ## [未发布]
 
+- 支持 macOS Apple Silicon 和 Intel，新增钥匙串凭据管理、签名更新、DMG、Apple 公证配置和双架构 CI。创建向导可选择 Windows、macOS 或两者。
+
 - 支持 GitHub Releases、Cloudflare R2 和自定义 HTTPS 镜像，新增 Stable 与 Beta 通道、下载故障切换和创建向导选项。
 
 - 生成项目失败会清理临时目录。增加业务页面生成、类型同步、翻译检查和模板同步预览。

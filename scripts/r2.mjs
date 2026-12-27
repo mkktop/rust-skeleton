@@ -2,7 +2,8 @@ import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import semver from 'semver'
 import { versionNumber } from './version.mjs'
 
-export const file = 'windows-x86_64-setup.exe'
+import { windows, platform, artifacts } from './platforms.mjs'
+export const file = platform(windows).file
 
 export function source(value) {
   const url = new URL(value)
@@ -14,12 +15,12 @@ export function source(value) {
   return url
 }
 
-export function manifest(base, version, signature, notes = '') {
+export function manifest(base, version, signature, notes = '', id = windows) {
   versionNumber(version)
-  const url = new URL('releases/' + version + '/' + file, base).href
+  const url = new URL('releases/' + version + '/' + platform(id).file, base).href
   return {
     version, notes, pub_date: new Date().toISOString(),
-    platforms: { 'windows-x86_64': { url, signature: signature.trim() } },
+    platforms: { [id]: { url, signature: signature.trim() } },
   }
 }
 
@@ -48,7 +49,7 @@ export async function verifyPublic(url, bytes, request = fetch) {
   if (offset !== bytes.length) throw mismatch
 }
 
-export async function publish(s3, Bucket, base, latest, bytes, verify = verifyPublic) {
+export async function publish(s3, Bucket, base, latest, files, verify = verifyPublic) {
   const prefix = base.pathname.slice(1)
   const pointer = { Bucket, Key: prefix + 'latest.json' }
   const prev = await get(s3, pointer)
@@ -62,27 +63,28 @@ export async function publish(s3, Bucket, base, latest, bytes, verify = verifyPu
     }
   }
 
-  const artifact = latest.platforms['windows-x86_64']
-  const path = 'releases/' + latest.version + '/' + file
-  if (artifact.url !== new URL(path, base).href) throw new Error('安装包地址不匹配')
-  const dest = { Bucket, Key: prefix + path }
-  try {
-    await s3.send(new PutObjectCommand({
-      ...dest, Body: bytes, ContentType: 'application/octet-stream',
-      CacheControl: 'public, max-age=31536000, immutable', IfNoneMatch: '*',
-    }))
-  } catch (err) {
-    if (err.$metadata?.httpStatusCode !== 412) throw err
-    // A previous publish may have stopped before promoting the manifest.
-    const existing = await get(s3, dest)
-    if (!existing || !bytes.equals(await existing.Body.transformToByteArray())) {
-      throw new Error('同版本安装包已存在且内容不同，请提升版本号')
+  const folder = 'releases/' + latest.version + '/'
+  for (const { name, bytes, url } of artifacts(latest, files, new URL(folder, base))) {
+    const path = folder + name
+    const dest = { Bucket, Key: prefix + path }
+    try {
+      await s3.send(new PutObjectCommand({
+        ...dest, Body: bytes, ContentType: 'application/octet-stream',
+        CacheControl: 'public, max-age=31536000, immutable', IfNoneMatch: '*',
+      }))
+    } catch (err) {
+      if (err.$metadata?.httpStatusCode !== 412) throw err
+      // A previous publish may have stopped before promoting the manifest.
+      const existing = await get(s3, dest)
+      if (!existing || !bytes.equals(await existing.Body.transformToByteArray())) {
+        throw new Error('同版本安装包已存在且内容不同，请提升版本号')
+      }
     }
-  }
-  try {
-    await verify(artifact.url, bytes)
-  } catch (err) {
-    throw new Error('公网安装包验证失败，清单未更改。' + err.message)
+    try {
+      await verify(url, bytes)
+    } catch (err) {
+      throw new Error('公网安装包验证失败，清单未更改。' + err.message)
+    }
   }
   const body = JSON.stringify(latest, null, 2)
   await s3.send(new PutObjectCommand({

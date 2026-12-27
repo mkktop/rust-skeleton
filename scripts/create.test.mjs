@@ -13,7 +13,7 @@ const make = (dir, ...args) => spawnSync(process.execPath,
 const json = file => JSON.parse(readFileSync(join(temp, file), 'utf8'))
 
 test('new project has an isolated identity and no example or private assets', () => {
-  const result = make('minimal', '--name', 'plain-app', '--product', '独立工具', '--version', '1.2.3',
+  const result = make('minimal', '--platform', 'windows', '--name', 'plain-app', '--product', '独立工具', '--version', '1.2.3',
     '--id', 'dev.qa.plain', '--r2-url', 'https://updates.example.org/plain')
   assert.equal(result.status, 0, result.stderr)
   const cfg = json('minimal/src-tauri/tauri.conf.json')
@@ -188,7 +188,7 @@ test('upgrade previews changes and protects locally edited sources', () => {
 })
 
 test('display defaults and Windows effect are generated from validated options', () => {
-  const run = make('display', '--name','display-test','--home','home','--layout','top','--radius','8',
+  const run = make('display', '--platform','windows','--name','display-test','--home','home','--layout','top','--radius','8',
     '--titlebar','custom','--effect','mica','--density','compact')
   assert.equal(run.status, 0, run.stderr)
   assert.deepEqual(json('display/frontend/display.json'), {
@@ -213,4 +213,23 @@ test('project can ship GitHub-first updates with R2 and custom mirrors', () => {
   for (const file of ['channels.mjs','github.mjs','release.mjs']) assert.ok(existsSync(join(temp,'channels/scripts',file)))
   assert.notEqual(make('bad-repo','--name','bad-repo','--github-repo','org/repo?token=x').status,0)
   assert.notEqual(make('bad-provider','--name','bad-provider','--primary','github').status,0)
+})
+
+test('macOS and dual-platform projects carry native packaging, CI and no Mac window effects', () => {
+  for (const platform of ['macos','both']) {
+    const run = make(platform,'--name','platform-test','--platform',platform,'--effect','mica','--titlebar','custom')
+    assert.equal(run.status,0,run.stderr)
+    assert.equal(json(platform+'/desktop-targets.json').platform,platform)
+    for (const path of ['src-tauri/icons/icon.icns','.github/workflows/macos.yml','scripts/mac-smoke.mjs','scripts/platforms.mjs']) {
+      assert.ok(existsSync(join(temp,platform,path)),path)
+    }
+    assert.equal(existsSync(join(temp,platform,'.github/workflows/windows.yml')),platform === 'both')
+    const mac = json(platform+'/src-tauri/tauri.macos.conf.json')
+    const cfg = json(platform+'/src-tauri/tauri.conf.json')
+    assert.deepEqual(mac.bundle.targets,['app','dmg'])
+    assert.equal((mac.app ?? cfg.app).windows[0].transparent,undefined)
+    assert.equal(cfg.app.windows[0].transparent, platform === 'both' ? true : undefined)
+    assert.equal(json(platform+'/frontend/display.json').effect, platform === 'both' ? 'mica' : 'none')
+  }
+  assert.notEqual(make('unknown','--name','unknown','--platform','invalid').status,0)
 })

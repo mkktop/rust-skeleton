@@ -88,6 +88,8 @@ pub async fn creator_pick(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Project {
     name: String,
+    #[serde(default)]
+    platform: Option<String>,
     product: String,
     id: String,
     version: String,
@@ -142,7 +144,7 @@ fn generate(
         return Err("SOURCE");
     }
     let options = serde_json::json!({
-        "dir": dir, "icon": icon, "name": input.name, "product": input.product,
+        "dir": dir, "icon": icon, "platform": input.platform, "name": input.name, "product": input.product,
         "id": input.id, "version": input.version, "accent": input.accent,
         "no-splash": !input.splash, "tagline": input.tagline,
         "modules": if input.modules.is_empty() { "none".into() } else { input.modules.join(",") },
@@ -217,7 +219,7 @@ mod tests {
     fn desktop_creates_a_standalone_project() {
         let folder = tempfile::tempdir().unwrap();
         let input = serde_json::from_value(serde_json::json!({
-            "name": "starter-qa", "product": "桌面工具", "id": "dev.qa.starter",
+            "platform": "both", "name": "starter-qa", "product": "桌面工具", "id": "dev.qa.starter",
             "version": "0.1.0", "modules": ["tray", "window-state"], "accent": "berry",
             "splash": true, "tagline": "独立工具",
             "example": false, "git": false, "icon": false, "url": "",
@@ -228,6 +230,8 @@ mod tests {
         let root = Path::new(&output);
         assert_eq!(root, folder.path().join("starter-qa"));
         assert!(root.join("src-tauri/icons/icon.ico").is_file());
+        assert!(root.join("src-tauri/icons/icon.icns").is_file());
+        assert!(root.join(".github/workflows/macos.yml").is_file());
         assert!(!root.join("src-tauri/src/creator.rs").exists());
         assert!(!root.join("frontend/src/features/creator").exists());
         let config = std::fs::read_to_string(root.join("src-tauri/tauri.conf.json")).unwrap();

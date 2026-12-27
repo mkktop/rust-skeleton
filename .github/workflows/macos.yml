@@ -1,0 +1,53 @@
+name: macOS
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    name: macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+      - run: test "$(uname -m)" = "${{ matrix.arch }}"
+      - run: rustup component add rustfmt clippy
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:unit --if-present
+      - run: npm run test:release
+      - run: npm run test:create --if-present
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo check --workspace --no-default-features --locked
+      - run: cargo test --workspace --locked
+      - name: Exercise native Keychain in an isolated store
+        shell: bash
+        run: |
+          keychain="$RUNNER_TEMP/credentials.keychain-db"
+          password=$(openssl rand -hex 32)
+          original=$(security default-keychain -d user | cut -d '"' -f2)
+          security create-keychain -p "$password" "$keychain"
+          trap 'security default-keychain -d user -s "$original"; security delete-keychain "$keychain"' EXIT
+          security unlock-keychain -p "$password" "$keychain"
+          security default-keychain -d user -s "$keychain"
+          cargo test --locked --workspace --lib --features credentials macos_keychain_roundtrip -- --ignored
+      - name: Build DMG and exercise a signed app update in a temporary bundle
+        run: node scripts/mac-smoke.mjs

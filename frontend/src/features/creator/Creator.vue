@@ -33,6 +33,7 @@ import { dependencies } from '../../app/modules'
 const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
 const initial = () => ({
+  platform: navigator.platform.startsWith('Mac') ? 'macos' : 'windows',
   name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
   display: { ...display }, example: false, git: false, url: '', github: '', customUrl: '', primary: '', keygen: false, splash: true, tagline: '',
 })
@@ -62,7 +63,9 @@ const accent = computed(() => form.accent.startsWith('#') ? form.accent : theme.
 const logo = computed(() => iconData.value || 'data:image/svg+xml;charset=UTF-8,' +
   encodeURIComponent(mark.replace('#5454db', accent.value)))
 const target = computed(() => folder.value.replace(/[\\/]$/, '') + (folder.value.includes('\\') ? '\\' : '/') + form.name)
-const commands = computed(() => "Set-Location -LiteralPath '" + created.value.replaceAll("'", "''") + "'\nnpm ci\nnpm run dev")
+const commands = computed(() => created.value.startsWith('/')
+  ? "cd '" + created.value.replaceAll("'", "'\\''") + "'\nnpm ci\nnpm run dev"
+  : "Set-Location -LiteralPath '" + created.value.replaceAll("'", "''") + "'\nnpm ci\nnpm run dev")
 
 function clearSecret() { password.value = confirm.value = '' }
 onDeactivated(clearSecret)
@@ -74,6 +77,9 @@ watch(sources, items => {
   if (!items.some(([key]) => key === form.primary)) form.primary = items[0]?.[0] ?? ''
 })
 watch(() => form.keygen, clearSecret)
+watch(() => form.platform, value => {
+  if (value === 'macos') Object.assign(form.display, { titlebar: 'native', effect: 'none' })
+})
 const search = ref('')
 const categories = computed(() => [
   [tr('窗口与系统','Window and system'), ['single-instance','window-state','tray','autostart','shortcut','notifications','multi-window','onboarding']],
@@ -217,7 +223,7 @@ function reset() {
     <h2>{{ tr('项目已创建', 'Project created') }}</h2>
     <p>{{ created }}</p>
     <p v-if="form.keygen">{{ tr('请单独备份私钥和口令。私钥位于', 'Back up the password and private key separately. Key location') }} ~/.tauri/{{ identifier }}.key</p>
-    <p>{{ tr('复制命令，关闭模板开发程序以释放端口 1420，再在 PowerShell 中运行。', 'Copy the commands, stop the template dev app to free port 1420, then run them in PowerShell.') }}</p>
+    <p>{{ tr('复制命令，关闭模板开发程序以释放端口 1420，再在终端中运行。', 'Copy the commands, stop the template dev app to free port 1420, then run them in your terminal.') }}</p>
     <UiCode :text="commands" :label="tr('启动命令','Start commands')"/>
     <div class="row">
       <button class="primary" @click="copyText(commands, tr('启动命令已复制', 'Commands copied'))"><UiIcon name="copy" />{{ tr('复制启动命令', 'Copy commands') }}</button>
@@ -250,6 +256,13 @@ function reset() {
               <label>{{ tr('应用标识', 'Identifier') }}<input v-model.trim="form.id" :placeholder="'com.example.' + (form.name || 'my-tool')" spellcheck="false"></label>
               <label>{{ tr('初始版本', 'Version') }}<input v-model.trim="form.version" spellcheck="false"></label>
             </div>
+            <label>{{ tr('目标平台', 'Target platform') }}
+              <select v-model="form.platform">
+                <option value="windows">Windows x64</option>
+                <option value="macos">macOS (Apple Silicon + Intel)</option>
+                <option value="both">Windows x64 + macOS (Apple Silicon + Intel)</option>
+              </select>
+            </label>
             <div class="field">{{ tr('项目位置', 'Location') }}
               <div class="row">
                 <button type="button" class="path" :aria-label="tr('选择目录', 'Browse')" :title="folder ? target : ''" :disabled="preview" @click="pick(false)">
@@ -315,7 +328,7 @@ function reset() {
             <div v-else class="identity">
               <div class="options">
                 <DisplayOptions v-model:layout="form.display.layout" v-model:density="form.display.density" v-model:radius="form.display.radius"/>
-                <div class="grid">
+                <div v-if="form.platform !== 'macos'" class="grid">
                   <label>{{ tr('标题栏','Title bar') }}
                     <select v-model="form.display.titlebar"><option value="native">{{ tr('系统','Native') }}</option><option value="custom">{{ tr('自定义','Custom') }}</option></select>
                   </label>
@@ -323,6 +336,7 @@ function reset() {
                     <select v-model="form.display.effect"><option value="none">{{ tr('纯色','Solid') }}</option><option value="mica">Mica</option><option value="acrylic">Acrylic</option></select>
                   </label>
                 </div>
+                <p v-if="form.platform !== 'windows'">{{ tr('macOS 使用系统标题栏和纯色背景。','macOS uses a native title bar and solid background.') }}</p>
               </div>
               <LayoutPreview :options="form.display" :name="product" :title="homeTitle" :logo="logo" :color="accent" :dark="night"/>
             </div>

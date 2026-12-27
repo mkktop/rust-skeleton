@@ -5,7 +5,20 @@ use std::time::Duration;
 use tauri::Url;
 
 const GITHUB_SUFFIX: &str = "/releases/latest/download/latest.json";
-const INSTALLER: &str = "windows-x86_64-setup.exe";
+#[cfg(not(target_os = "macos"))]
+const PLATFORM: &str = "windows-x86_64";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PLATFORM: &str = "darwin-aarch64";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const PLATFORM: &str = "darwin-x86_64";
+
+fn installer_name() -> String {
+    if cfg!(target_os = "macos") {
+        format!("{PLATFORM}.app.tar.gz")
+    } else {
+        format!("{PLATFORM}-setup.exe")
+    }
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Failure {
@@ -70,7 +83,7 @@ fn cdn(url: &Url) -> bool {
 async fn get(client: &Client, url: Url, seconds: u64) -> Result<Response, Failure> {
     let response = client
         .get(url)
-        .header(header::USER_AGENT, "Tauri-Windows-Updater")
+        .header(header::USER_AGENT, "Tauri-Desktop-Updater")
         .timeout(Duration::from_secs(seconds))
         .send()
         .await
@@ -163,7 +176,7 @@ impl Source {
     }
 
     pub fn installer(&self, value: &str) -> Result<Url, Failure> {
-        self.asset(value, INSTALLER)
+        self.asset(value, &installer_name())
     }
 
     // The shared client never follows redirects. Only a pinned GitHub asset may hop to its CDN.
@@ -243,7 +256,7 @@ impl Source {
         version(v, beta).ok_or(Invalid)?;
         if data["appId"] != app_id
             || tag.is_some_and(|t| t != v)
-            || data["platforms"]["windows-x86_64"]["url"] != self.installer(v)?.as_str()
+            || data["platforms"][PLATFORM]["url"] != self.installer(v)?.as_str()
         {
             return Err(Invalid);
         }
@@ -308,15 +321,18 @@ mod tests {
         let source = Source::parse("https://example.org/app/latest.json").unwrap();
         assert_eq!(
             source.installer("1.0.0-beta.1").unwrap().as_str(),
-            "https://example.org/app/beta/releases/1.0.0-beta.1/windows-x86_64-setup.exe"
+            format!(
+                "https://example.org/app/beta/releases/1.0.0-beta.1/{}",
+                installer_name()
+            )
         );
     }
 
     #[test]
     fn restricts_artifacts_to_project_version_and_app() {
         let source = Source::parse("https://updates.example.org/project/latest.json").unwrap();
-        let data = json!({"appId":"org.app","version":"1.2.3","platforms":{"windows-x86_64":{
-            "url":"https://updates.example.org/project/releases/1.2.3/windows-x86_64-setup.exe"}}});
+        let data = json!({"appId":"org.app","version":"1.2.3","platforms":{(PLATFORM):{
+            "url":format!("https://updates.example.org/project/releases/1.2.3/{}", installer_name())}}});
         assert!(source.validate(&data, false, "org.app", None).is_ok());
         assert!(source.validate(&data, true, "org.app", None).is_err());
         assert!(source.validate(&data, false, "other", None).is_err());

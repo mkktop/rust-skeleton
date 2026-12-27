@@ -35,8 +35,8 @@ npm run tauri -- icon frontend/src/assets/mark.png -o src-tauri/icons
 npm run build
 ```
 
-应用窗口与托盘使用原生应用图标，Windows 安装和卸载程序使用同一份 `src-tauri/icons/icon.ico`。单独修改配色不会改写已经生成的图标。发布前请检查图标源文件与生成的原生图标是否一并纳入版本控制。
+应用窗口与托盘使用原生应用图标，Windows 安装和卸载程序使用同一份 `src-tauri/icons/icon.ico`。macOS 应用使用 `src-tauri/icons/icon.icns`。单独修改配色不会改写已经生成的图标。发布前请检查图标源文件与生成的原生图标是否一并纳入版本控制。
 
 ## 修改名称
 
-在 `src-tauri/tauri.conf.json` 同步修改 `productName` 和主窗口的 `title`。前端从 `productName` 生成页面标题、侧栏和启动页的应用名。已有应用更名前请先验证 Windows 覆盖安装，保留应用标识、更新地址和签名密钥，以便已安装的版本继续查找配置和验证更新。
+在 `src-tauri/tauri.conf.json` 同步修改 `productName` 和主窗口的 `title`。如 `tauri.macos.conf.json` 覆盖了窗口配置，同时更新其中的标题。前端从 `productName` 生成页面标题、侧栏和启动页的应用名。已有应用更名前请先验证 Windows 覆盖安装，保留应用标识、更新地址和签名密钥，以便已安装的版本继续查找配置和验证更新。
