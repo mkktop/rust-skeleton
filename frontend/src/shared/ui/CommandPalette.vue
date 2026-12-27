@@ -32,6 +32,12 @@ function move(n: number) {
   selected.value = (selected.value + count + n) % count
   nextTick(() => dialog.value?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }))
 }
+function confirm(event: KeyboardEvent) {
+  if (event.isComposing) return
+  // Closing restores the old focus. Do not activate that button with the same Enter.
+  event.preventDefault()
+  choose(selected.value)
+}
 function choose(index: number) {
   const item = matches.value[index]
   if (!item) return
@@ -44,7 +50,7 @@ function choose(index: number) {
     <label><Search/><input v-model="query" autofocus role="combobox" aria-controls="commands" aria-expanded="true"
       :aria-activedescendant="matches.length ? 'cmd-' + selected : undefined" :aria-label="tr('搜索命令','Search commands')"
       :placeholder="tr('搜索页面或操作…','Search pages and actions…')" @keydown.down.prevent="move(1)"
-      @keydown.up.prevent="move(-1)" @keydown.enter="!$event.isComposing && choose(selected)"><kbd>Esc</kbd></label>
+      @keydown.up.prevent="move(-1)" @keydown.enter="confirm"><kbd>Esc</kbd></label>
     <div id="commands" role="listbox">
       <button v-for="(item,i) in matches" :id="'cmd-' + i" :key="item.id" role="option" tabindex="-1"
         :aria-selected="i === selected" @click="choose(i)"><small>{{ item.group }}</small>{{ item.label }}<CornerDownLeft v-if="i === selected"/></button>

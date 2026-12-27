@@ -225,7 +225,16 @@ kbd { font:12px "Segoe UI", sans-serif }
 .top .sidebar { grid-column:2; grid-row:1; flex-direction:row; padding:0 8px; align-items:center; overflow-x:auto; overflow-y:hidden; gap:4px }
 .top .sidebar .nav-group { flex-direction:row; margin:0; padding:0 }
 .top .sidebar :is(.brand,.nav-title,.nav-footer::before) { display:none }
-.top .sidebar .link { padding:4px 9px; min-height:32px; gap:6px }
+.top .sidebar .link { padding:4px 7px; min-height:32px; gap:6px }
+.top .sidebar .nav-footer { margin-left:auto }
+.top .sidebar.narrow .nav-footer span, .top .sidebar.narrow small { display:none }
+.top .sidebar.narrow .link:not([aria-current]) { gap:4px }
+@media (max-width:940px) {
+  .top .sidebar.narrow .link:not([aria-current]) span { display:none }
+}
+@media (max-width:1120px) {
+  :lang(en) .top .sidebar.narrow .link:not([aria-current]) span { display:none }
+}
 .tools { display:grid; gap:var(--gap); min-width:0; grid-template-columns:minmax(0,1fr) }
 .tool { display:grid; gap:14px; padding:var(--inset); min-width:0; overflow-wrap:anywhere }
 .tools-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px }

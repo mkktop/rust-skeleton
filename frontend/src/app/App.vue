@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { t, tr } from '../shared/i18n'
+import { t, tr, locale } from '../shared/i18n'
 import { defineAsyncComponent, computed, ref, watch, nextTick } from 'vue'
 import ToastHost from '../shared/ui/ToastHost.vue'
 import UiIcon from '../shared/ui/UiIcon.vue'
@@ -9,6 +9,7 @@ import DiagnosticsPanel from '../features/settings/DiagnosticsPanel.vue'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import UpdateCard from '../features/updates/UpdateCard.vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useWindowSize } from '@vueuse/core'
 import { Search } from '@lucide/vue'
 import { entries, startPage } from './navigation'
 import { appearance, style, shortcut } from './display'
@@ -39,6 +40,8 @@ const router = useRouter()
 const available = ref('')
 const section = ref<'general' | 'data' | 'support'>('general')
 const current = computed(() => entries.value.find(e => e.id === (route.params.view || startPage.value)) ?? entries.value[0])
+const { width } = useWindowSize()
+const narrowNav = computed(() => width.value < entries.value.length * (locale.value === 'en' ? 120 : 96) + 24)
 const settings = computed(() => current.value.id === 'settings')
 const groups = computed(() => [...new Set(entries.value.map(e => e.group))].map(label => ({
   label, items: entries.value.filter(e => e.group === label),
@@ -74,7 +77,7 @@ function command(id: string) {
 <template>
   <div class="shell" :class="[appearance.layout !== 'sidebar' && appearance.layout, appearance.density, { dark, collapsed: preferences.collapsed && appearance.layout === 'sidebar',
     glass: display.effect !== 'none' }]" :style="style">
-    <nav v-if="appearance.layout !== 'single'" :aria-label="t('侧边栏')" class="sidebar">
+    <nav v-if="appearance.layout !== 'single'" :aria-label="t('侧边栏')" class="sidebar" :class="{ narrow:narrowNav }">
       <div class="brand">
         <img :src="mark" alt="" width="32" height="32">
         <strong :title="product">{{ product }}</strong>

@@ -521,6 +521,7 @@ test('palette, browser history and persistent display options', async t => {
   await page.keyboard.press('Escape')
   await page.reload()
   await page.locator('.shell.top.compact').waitFor()
+  await fits(page)
   await button('配色与布局').click()
   assert.equal(await page.getByLabel('自定义配色').inputValue(), '#118045')
   await page.getByRole('dialog').getByRole('button', { name:'Ctrl+K', exact:true }).click()
@@ -532,6 +533,11 @@ test('palette, browser history and persistent display options', async t => {
   await page.getByLabel('搜索命令').fill('文本统计')
   await page.keyboard.press('Enter')
   await page.getByLabel('输入文本').waitFor()
+  assert.equal(await page.locator('dialog[open]').count(),0)
+  await page.keyboard.press('Control+k')
+  await page.getByLabel('搜索命令').fill('任务中心')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('搜索任务').waitFor()
 })
 
 test('64 tasks stay paginated with filters and navigation intact', async t => {
