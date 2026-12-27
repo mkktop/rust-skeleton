@@ -1,7 +1,8 @@
 use super::CommandError;
 use serde::Serialize;
-use std::time::Duration;
-use tauri::{AppHandle, Manager, State, Url, async_runtime::Mutex, ipc::Channel};
+mod source;
+use source::{Failure, Source};
+use tauri::{AppHandle, Manager, State, async_runtime::Mutex, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const LIMIT: u64 = 256 * 1024 * 1024;
@@ -19,38 +20,44 @@ async fn read_installer(path: &std::path::Path) -> Option<Vec<u8>> {
 }
 
 pub struct UpdateService {
-    endpoint: Option<Url>,
+    sources: Vec<Source>,
     pending: Mutex<Option<Pending>>,
     cancel: tokio::sync::watch::Sender<()>,
 }
 
 struct Pending {
     release: Update,
+    index: usize,
     verified: Option<tempfile::TempPath>,
 }
 
 impl UpdateService {
     pub fn init(app: &AppHandle) -> tauri::Result<Self> {
-        let endpoint = app
+        let sources = app
             .config()
             .plugins
             .0
             .get("updater")
-            .and_then(|config| config["endpoints"][0].as_str())
-            .and_then(|url| Url::parse(url).ok())
-            .filter(|url| url.scheme() == "https");
-        if endpoint.is_some() {
+            .and_then(|config| config["endpoints"].as_array())
+            .and_then(|items| {
+                items
+                    .iter()
+                    .map(|v| Source::parse(v.as_str()?))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .unwrap_or_default();
+        if !sources.is_empty() {
             app.plugin(tauri_plugin_updater::Builder::new().build())?;
         }
         Ok(Self {
-            endpoint,
+            sources,
             pending: Mutex::default(),
             cancel: tokio::sync::watch::channel(()).0,
         })
     }
 
     pub fn enabled(&self) -> bool {
-        self.endpoint.is_some()
+        !self.sources.is_empty()
     }
 }
 
@@ -58,6 +65,7 @@ impl UpdateService {
 pub struct Release {
     version: String,
     notes: Option<String>,
+    source: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -78,56 +86,117 @@ fn stale() -> CommandError {
     error("UPDATE_STALE", "更新状态已变化，请重新检查。")
 }
 
-fn expected_artifact(endpoint: &Url, url: &Url, version: &str) -> bool {
-    endpoint.scheme() == "https"
-        && endpoint
-            .join(&format!("releases/{version}/windows-x86_64-setup.exe"))
-            .is_ok_and(|expected| expected == *url)
+// Both metadata and installer requests follow the same fail-closed policy.
+async fn first_available<'a, T, F: Future<Output = Result<T, Failure>>>(
+    sources: &'a [Source],
+    mut attempt: impl FnMut(&'a Source) -> F,
+) -> Result<(usize, T), Failure> {
+    for (index, source) in sources.iter().enumerate() {
+        match attempt(source).await {
+            Ok(value) => return Ok((index, value)),
+            Err(Failure::Offline) => continue,
+            Err(Failure::Invalid) => return Err(Failure::Invalid),
+        }
+    }
+    Err(Failure::Offline)
 }
 
 #[tauri::command]
 pub async fn check_update(
     app: AppHandle,
     service: State<'_, UpdateService>,
+    beta: bool,
 ) -> Result<Option<Release>, CommandError> {
-    let endpoint = service
-        .endpoint
-        .as_ref()
-        .ok_or_else(|| error("UPDATE_DISABLED", "当前版本未配置更新源。"))?;
+    if !service.enabled() {
+        return Err(error("UPDATE_DISABLED", "当前版本未配置更新源。"));
+    }
     let mut slot = service.pending.try_lock().map_err(|_| busy())?;
     *slot = None;
     let exit_app = app.clone();
+    let invalid = error(
+        "UPDATE_SOURCE",
+        "更新清单、版本通道或安装包地址与当前应用不匹配。",
+    );
+    let config = error("UPDATE_CONFIG", "更新源配置无效。");
     let updater = app
         .updater_builder()
         .on_before_exit(move || {
             exit_app.state::<crate::health::Health>().finish();
             exit_app.cleanup_before_exit();
         })
-        .timeout(Duration::from_secs(15))
-        .configure_client(|client| client.redirect(reqwest::redirect::Policy::none()))
         .build()
-        .map_err(|_| error("UPDATE_CONFIG", "更新源配置无效。"))?;
-    let Some(mut release) = updater.check().await.map_err(|_| {
-        tracing::warn!("update check failed");
-        error("UPDATE_CHECK", "无法获取版本信息，请检查网络或稍后重试。")
-    })?
-    else {
+        .map_err(|_| config)?;
+    let client = super::transport::client().map_err(|_| config)?;
+    let (index, data) = first_available(&service.sources, |source| {
+        source.manifest(&client, beta, &app.config().identifier)
+    })
+    .await
+    .map_err(|err| match err {
+        Failure::Invalid => invalid,
+        Failure::Offline => error(
+            "UPDATE_CHECK",
+            "无法获取该通道的版本信息，请检查网络或稍后重试。",
+        ),
+    })?;
+    let source = &service.sources[index];
+    // A valid no-update result is authoritative. Never retry a rejected manifest elsewhere.
+    let Some(release) = updater.restore_update(data).map_err(|_| invalid)? else {
         return Ok(None);
     };
-
-    if !expected_artifact(endpoint, &release.download_url, &release.version) {
-        return Err(error("UPDATE_SOURCE", "安装包地址与更新源不匹配。"));
+    if source.installer(&release.version).map_err(|_| invalid)? != release.download_url {
+        return Err(invalid);
     }
-    release.timeout = Some(Duration::from_secs(300));
     let info = Release {
         version: release.version.clone(),
         notes: release.body.clone(),
+        source: source.label(),
     };
     *slot = Some(Pending {
         release,
+        index,
         verified: None,
     });
     Ok(Some(info))
+}
+
+async fn transfer(
+    source: &Source,
+    client: &reqwest::Client,
+    release: &Update,
+    progress: &Channel<Progress>,
+) -> Result<tempfile::TempPath, Failure> {
+    use tokio::io::AsyncWriteExt;
+    let mut response = source.download(client, &release.version).await?;
+    let total = response.content_length();
+    if total.is_some_and(|n| n > LIMIT) {
+        return Err(Failure::Invalid);
+    }
+    let (tmp, path) = tempfile::NamedTempFile::new()
+        .map_err(|_| Failure::Invalid)?
+        .into_parts();
+    let mut writer = tokio::fs::File::from_std(tmp);
+    let mut received = 0;
+    let mut meter = super::transport::Meter::new(0);
+    while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Offline)? {
+        received += chunk.len() as u64;
+        if received > LIMIT {
+            return Err(Failure::Invalid);
+        }
+        writer
+            .write_all(&chunk)
+            .await
+            .map_err(|_| Failure::Invalid)?;
+        if meter.tick(received).await {
+            let _ = progress.send(Progress { received, total });
+        }
+    }
+    writer.flush().await.map_err(|_| Failure::Invalid)?;
+    drop(writer);
+    let _ = progress.send(Progress { received, total });
+    // Every mirror must supply the exact version signed in the original manifest.
+    let bytes = read_installer(&path).await.ok_or(Failure::Invalid)?;
+    release.verify(&bytes).map_err(|_| Failure::Invalid)?;
+    Ok(path)
 }
 
 #[tauri::command]
@@ -135,59 +204,30 @@ pub async fn download_update(
     version: String,
     progress: Channel<Progress>,
     service: State<'_, UpdateService>,
-) -> Result<(), CommandError> {
+) -> Result<String, CommandError> {
     let mut slot = service.pending.try_lock().map_err(|_| busy())?;
     let pending = slot
         .as_mut()
         .filter(|p| p.release.version == version)
         .ok_or_else(stale)?;
-    use tokio::io::AsyncWriteExt;
     let mut cancel = service.cancel.subscribe();
     pending.verified = None;
-    let release = &pending.release;
     let failed = error(
         "UPDATE_DOWNLOAD",
         "下载或签名校验失败，未安装更新。请重新检查版本。",
     );
-    let transfer = async {
-        let request = super::transport::client()
-            .ok()?
-            .get(release.download_url.clone())
-            .headers(release.headers.clone())
-            .timeout(Duration::from_secs(300));
-        let mut response = super::transport::get(request).await.ok()?;
-        let total = response.content_length();
-        if response.status() != 200 || total.is_some_and(|n| n > LIMIT) {
-            return None;
-        }
-        let (tmp, path) = tempfile::NamedTempFile::new().ok()?.into_parts();
-        let mut writer = tokio::fs::File::from_std(tmp);
-        let mut received = 0;
-        let mut meter = super::transport::Meter::new(0);
-        while let Some(chunk) = response.chunk().await.ok()? {
-            received += chunk.len() as u64;
-            if received > LIMIT {
-                return None;
-            }
-            writer.write_all(&chunk).await.ok()?;
-            if meter.tick(received).await {
-                let _ = progress.send(Progress { received, total });
-            }
-        }
-        writer.flush().await.ok()?;
-        drop(writer);
-        let _ = progress.send(Progress { received, total });
-        // The official updater requires contiguous bytes during signature verification.
-        let bytes = read_installer(&path).await?;
-        release.verify(&bytes).ok()?;
-        Some(path)
-    };
-    let path = tokio::select! {
-        _ = cancel.changed() => return Err(error("UPDATE_CANCELLED", "已取消下载。")),
-        result = transfer => result.ok_or(failed)?,
+    let client = super::transport::client().map_err(|_| failed)?;
+    let sources = &service.sources[pending.index..];
+    let (index, path) = tokio::select! {
+        biased;
+        _ = cancel.changed() => return Err(error("UPDATE_CANCELLED","已取消下载。")),
+        result = first_available(sources, |source| {
+            let _ = progress.send(Progress { received:0,total:None });
+            transfer(source,&client,&pending.release,&progress)
+        }) => result.map_err(|_|failed)?,
     };
     pending.verified = Some(path);
-    Ok(())
+    Ok(sources[index].label())
 }
 
 #[tauri::command]
@@ -222,20 +262,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn restricts_artifacts_to_the_configured_project_and_version() {
-        let endpoint = Url::parse("https://updates.example.org/project/latest.json").unwrap();
-        let url = endpoint
-            .join("releases/1.2.3/windows-x86_64-setup.exe")
-            .unwrap();
-        assert!(expected_artifact(&endpoint, &url, "1.2.3"));
-        assert!(!expected_artifact(&endpoint, &url, "1.2.4"));
-        for bad in [
-            "http://updates.example.org",
-            "https://other.example.org",
-            "https://updates.example.org/other",
-        ] {
-            let other = Url::parse(&format!("{bad}/latest.json")).unwrap();
-            assert!(!expected_artifact(&other, &url, "1.2.3"));
-        }
+    fn fallback_only_on_unavailability() {
+        let sources = ["primary", "backup"]
+            .map(|name| Source::parse(&format!("https://{name}.example/latest.json")).unwrap());
+        tauri::async_runtime::block_on(async {
+            for (first, expected, attempts) in [
+                (Err(Failure::Offline), Ok((1, Some(2))), 2),
+                (Err(Failure::Invalid), Err(Failure::Invalid), 1),
+                (Ok(None), Ok((0, None)), 1),
+                (Ok(Some(1)), Ok((0, Some(1))), 1),
+            ] {
+                let mut results = [first, Ok(Some(2))].into_iter();
+                let actual =
+                    first_available(&sources, |_| std::future::ready(results.next().unwrap()))
+                        .await;
+                assert_eq!(actual, expected);
+                assert_eq!(2 - results.len(), attempts);
+            }
+            assert_eq!(
+                first_available(&sources, |_| std::future::ready(Err::<(), _>(
+                    Failure::Offline
+                )))
+                .await,
+                Err(Failure::Offline)
+            );
+        });
     }
 }

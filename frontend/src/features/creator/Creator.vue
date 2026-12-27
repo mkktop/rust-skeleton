@@ -34,7 +34,7 @@ const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
 const initial = () => ({
   name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
-  display: { ...display }, example: false, git: false, url: '', keygen: false, splash: true, tagline: '',
+  display: { ...display }, example: false, git: false, url: '', github: '', customUrl: '', primary: '', keygen: false, splash: true, tagline: '',
 })
 const form = reactive(initial())
 const step = ref(0)
@@ -66,7 +66,13 @@ const commands = computed(() => "Set-Location -LiteralPath '" + created.value.re
 
 function clearSecret() { password.value = confirm.value = '' }
 onDeactivated(clearSecret)
-watch(() => form.url, url => { if (!url) form.keygen = false })
+const sources = computed(() => [
+  ['github','GitHub Releases',form.github], ['r2','Cloudflare R2',form.url], ['custom',tr('自定义 HTTPS','Custom HTTPS'),form.customUrl],
+].filter(row => row[2]))
+watch(sources, items => {
+  if (!items.length) form.keygen = false
+  if (!items.some(([key]) => key === form.primary)) form.primary = items[0]?.[0] ?? ''
+})
 watch(() => form.keygen, clearSecret)
 const search = ref('')
 const categories = computed(() => [
@@ -162,7 +168,9 @@ function validate() {
     return tr('请填写有效的三段版本号。', 'Enter a valid three-part version.')
   if (!folder.value && !preview) return tr('请选择项目的父目录。', 'Choose a parent folder.')
   if (step.value === 3) {
-    if (form.url && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9._/-]*)?$/i.test(form.url))
+    if (form.github && (!/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(form.github) || /\/\.+$/.test(form.github)))
+      return tr('GitHub 仓库格式应为 owner/repo。','Use owner/repo for a public GitHub repository.')
+    if ([form.url, form.customUrl].some(url => url && !/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9._/-]*)?$/i.test(url)))
       return tr('请填写公开 HTTPS 目录地址，去掉参数和凭据。', 'Use a public HTTPS directory without credentials or query parameters.')
     if (form.keygen && (!password.value.trim() || password.value !== confirm.value))
       return tr('请填写签名口令并确认两次输入一致。', 'Enter and confirm the same nonempty password.')
@@ -370,8 +378,15 @@ function reset() {
               <p v-else>{{ tr('环境检查仅在桌面端可用。','Environment checks require the desktop app.') }}</p></template>
             </UiSplitPane>
             <label class="check"><input type="checkbox" v-model="form.git">{{ tr('初始化 Git 仓库', 'Initialize a Git repository') }}</label>
+            <h2>{{ tr('在线更新（选填）','Online updates (optional)') }}</h2>
+            <p>{{ tr('留空可跳过。填写多个公开来源时，请为各来源发布同一份签名安装包。','Leave blank to skip. Publish the same signed installer to every configured source.') }}</p>
+            <label>{{ tr('GitHub Releases 公开仓库','Public GitHub Releases repository') }}<input v-model.trim="form.github" placeholder="owner/repo" spellcheck="false"></label>
             <label>{{ tr('R2 公开更新目录（选填）', 'Public R2 update directory (optional)') }}<input v-model.trim="form.url" placeholder="https://updates.example.com/my-tool/" spellcheck="false"></label>
-            <label class="check"><input type="checkbox" :disabled="!form.url" v-model="form.keygen">{{ tr('生成应用专属签名密钥', 'Generate a signing key pair') }}</label>
+            <label>{{ tr('自定义 HTTPS 更新目录','Custom HTTPS directory') }}<input v-model.trim="form.customUrl" placeholder="https://mirror.example.com/my-tool/" spellcheck="false"></label>
+            <label v-if="sources.length > 1">{{ tr('首选更新源','Primary source') }}
+              <select v-model="form.primary"><option v-for="[key,name] in sources" :key="key" :value="key">{{ name }}</option></select>
+            </label>
+            <label class="check"><input type="checkbox" :disabled="!sources.length" v-model="form.keygen">{{ tr('生成应用专属签名密钥', 'Generate a signing key pair') }}</label>
             <div v-if="form.keygen" class="grid">
               <label>{{ tr('签名口令', 'Key password') }}<input v-model="password" type="password" autocomplete="new-password"></label>
               <label>{{ tr('确认口令', 'Confirm password') }}<input v-model="confirm" type="password" autocomplete="new-password"></label>

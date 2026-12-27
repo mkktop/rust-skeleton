@@ -4,13 +4,15 @@ import { resolve, join, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
 import { S3Client } from '@aws-sdk/client-s3'
-import { source, file, manifest, publish, verifyPublic } from './r2.mjs'
-import { versionPlan, versionFiles, withEdits, stable } from './version.mjs'
+import { providers, endpoint, metadata, target } from './channels.mjs'
+import { publishGithub, verifyGithub } from './github.mjs'
+import { file, publish, verifyPublic } from './r2.mjs'
+import { versionPlan, versionFiles, withEdits, versionNumber } from './version.mjs'
 
 const cli = 'node_modules/@tauri-apps/cli/tauri.js'
 const publicEnv = { ...process.env }
 for (const key of Object.keys(publicEnv)) {
-  if (/^(TAURI_SIGNING_PRIVATE_KEY|R2_|AWS_|CLOUDFLARE_)/i.test(key)) delete publicEnv[key]
+  if (/^(GH_TOKEN|GITHUB_TOKEN|TAURI_SIGNING_PRIVATE_KEY|R2_|AWS_|CLOUDFLARE_)/i.test(key)) delete publicEnv[key]
 }
 const read = path => readFileSync(path, 'utf8')
 const json = path => JSON.parse(read(path))
@@ -37,12 +39,12 @@ function project() {
   if (!app || config.version != null || metadata.packages.some(p => p.version !== app.version)) {
     throw Error('请让应用和核心库沿用根 Cargo.toml 的工作区版本，不在 Tauri 配置中另设版本')
   }
-  return { app: app.name, version: stable(app.version), target: metadata.target_directory, config }
+  return { app: app.name, version: versionNumber(app.version), target: metadata.target_directory, config }
 }
 
-function updateConfig() {
+function updateConfig(sources) {
   const config = existsSync('release.json') ? json('release.json') : {}
-  const base = source(process.env.UPDATE_BASE_URL || config.baseUrl || required('UPDATE_BASE_URL'))
+  if (!sources.length) throw Error('请配置 GitHub、R2 或自定义 HTTPS 更新源')
   const pubkey = process.env.TAURI_SIGNING_PUBLIC_KEY?.trim() || config.pubkey || required('TAURI_SIGNING_PUBLIC_KEY')
   const lines = Buffer.from(pubkey, 'base64').toString().trim().split(/\r?\n/)
   if (lines.length !== 2 || !/^untrusted comment: .*public key/i.test(lines[0]) ||
@@ -52,11 +54,11 @@ function updateConfig() {
   const overlay = {
     bundle: { createUpdaterArtifacts: false },
     plugins: { updater: {
-      endpoints: [new URL('latest.json', base).href], pubkey,
+      endpoints: sources.map(endpoint), pubkey,
       requireSignedVersion: true, windows: { installMode: 'passive' },
     } },
   }
-  return { base, overlay }
+  return { sources, overlay }
 }
 
 function storage() {
@@ -78,11 +80,17 @@ function checksums(dir) {
   ).join('')
 }
 
+function releaseData(ctx, dir, provider, date) {
+  return metadata(provider,ctx.version,read(join(dir,file + '.sig')),read(join(dir,'release-notes.md')).trim(),ctx.config.identifier,date)
+}
+
 function verify(ctx, dir) {
+  const size = statSync(join(dir,file)).size
+  if (!size || size > 256 * 1024 * 1024 || statSync(join(dir,'latest.json')).size > 256 * 1024) {
+    throw Error('安装包为空，或发布文件超出客户端大小限制')
+  }
   const latest = json(join(dir, 'latest.json'))
-  const expected = manifest(ctx.base, ctx.version, read(join(dir, file + '.sig')), read(join(dir, 'release-notes.md')).trim())
-  expected.pub_date = latest.pub_date
-  expected.appId = ctx.config.identifier
+  const expected = releaseData(ctx, dir, ctx.sources[0], latest.pub_date)
   if (!isDeepStrictEqual(expected, latest) || !isDeepStrictEqual(ctx.overlay, json(join(dir, 'updater.json'))) ||
       !Number.isFinite(Date.parse(latest.pub_date)) || read(join(dir, 'SHA256SUMS')) !== checksums(dir)) {
     throw Error('发布包与应用、版本、更新地址或校验记录不一致，已停止')
@@ -118,8 +126,7 @@ function prepare(ctx, notes, privateKey) {
   // Only the official signer process needs access to the updater private key.
   run(process.execPath, [cli, 'signer', 'sign', '--app-version', ctx.version, staged],
     { env: signingEnv, stdio: ['ignore', 'ignore', 'inherit'] })
-  const latest = manifest(ctx.base, ctx.version, read(staged + '.sig'), notes)
-  latest.appId = ctx.config.identifier
+  const latest = metadata(ctx.sources[0], ctx.version, read(staged + '.sig'), notes, ctx.config.identifier)
   writeJson(join(dir, 'latest.json'), latest)
   writeFileSync(join(dir, 'release-notes.md'), notes + '\n')
   writeFileSync(join(dir, 'SHA256SUMS'), checksums(dir))
@@ -133,7 +140,7 @@ async function main() {
   const action = process.argv[2]
   const { values: flags, positionals } = parseArgs({
     args: process.argv.slice(3), allowPositionals: true,
-    options: { notes: { type: 'string' }, tag: { type: 'string' }, publish: { type: 'boolean' },
+    options: { provider: { type:'string' }, notes: { type: 'string' }, tag: { type: 'string' }, publish: { type: 'boolean' },
       'dry-run': { type: 'boolean' }, remote: { type: 'boolean' } },
   })
   const requested = positionals[0]
@@ -152,6 +159,11 @@ async function main() {
   console.log('应用', current.config.productName, current.config.identifier)
   console.log('版本', current.version, '→', plan.version)
   console.log('说明', plan.notes)
+  const sources = providers(existsSync('release.json') ? json('release.json') : {},process.env)
+  const selected = flags.provider ? sources.find(p => p.id === flags.provider) : sources[0]
+  if (flags.provider && !selected) throw Error('没有配置指定的更新源')
+  console.log('通道', plan.version.includes('-beta.') ? 'Beta' : 'Stable')
+  for (const p of sources) console.log(p.id, target(p,plan.version).latest)
   const edits = requested ? versionFiles(current.app, current.version, plan) : {}
   if (action === 'plan' || flags['dry-run']) {
     console.log('预览完成，未改动文件、构建或上传。目标目录', stage)
@@ -163,11 +175,15 @@ async function main() {
     return
   }
 
-  const ctx = { ...current, ...updateConfig(), version: plan.version, stage }
+  const ctx = { ...current, ...updateConfig(sources), version: plan.version, stage }
   const privateKey = consuming ? null : checkBuild(ctx)
-  const remote = action === 'publish' || flags.publish ? storage() : null
+  const publishing = action === 'publish' || flags.publish
+  if (publishing && selected.repo && (requested || !process.env.GH_TOKEN)) {
+    throw Error('GitHub 发布需要 GH_TOKEN 和已提交的版本标签，请先升版，再执行 release:publish')
+  }
+  const remote = publishing && selected.id === 'r2' ? storage() : null
   try {
-    const latest = consuming ? verify(ctx, stage) : withEdits(edits, () => {
+    const staged = consuming ? verify(ctx, stage) : withEdits(edits, () => {
       if (action === 'release') {
         run(process.execPath, ['--test', 'scripts/release.test.mjs', 'scripts/version.test.mjs'])
         run('cargo', ['fmt', '--all', '--check'])
@@ -176,18 +192,37 @@ async function main() {
       }
       return prepare(ctx, plan.notes, privateKey)
     })
-    if (flags.remote) {
-      await verifyPublic(ctx.overlay.plugins.updater.endpoints[0], Buffer.from(JSON.stringify(latest, null, 2)))
-      await verifyPublic(latest.platforms['windows-x86_64'].url, readFileSync(join(stage, file)))
-      console.log('公网清单和安装包与本地签名版本一致。')
-      return
-    }
-    if (!remote) {
+    if (!publishing && !flags.remote) {
       console.log('本地验证通过，未上传。', stage)
       return
     }
-    await publish(remote.client, remote.bucket, ctx.base, latest, readFileSync(join(stage, file)))
-    console.log('更新已发布', ctx.overlay.plugins.updater.endpoints[0])
+    const latest = releaseData(ctx, stage, selected, staged.pub_date)
+    const dest = target(selected,ctx.version)
+    const bytes = readFileSync(join(stage, file))
+    if (flags.remote) {
+      if (selected.repo) await verifyGithub(selected,latest,bytes)
+      else {
+        await verifyPublic(dest.latest, Buffer.from(JSON.stringify(latest, null, 2)))
+        await verifyPublic(dest.url, bytes)
+      }
+      console.log('公网清单和安装包与本地签名版本一致。')
+      return
+    }
+    if (selected.repo) {
+      const commit = run('git',['rev-parse','HEAD'],{stdio:['ignore','pipe','inherit']}).toString().trim()
+      await publishGithub(selected, latest, bytes, required('GH_TOKEN'), commit)
+    } else if (remote) {
+      await publish(remote.client, remote.bucket, dest.base, latest, bytes)
+    } else {
+      const dir = join(stage, 'static', dest.beta ? 'beta' : '')
+      const artifacts = join(dir,'releases',ctx.version)
+      mkdirSync(artifacts,{recursive:true})
+      writeFileSync(join(artifacts,file),bytes)
+      writeFileSync(join(dir,'latest.json'),JSON.stringify(latest,null,2))
+      console.log('静态文件已导出，未上传。请先部署安装包，再部署清单。', join(stage,'static'))
+      return
+    }
+    console.log('更新已发布', dest.latest)
   } finally {
     remote?.client.destroy()
   }

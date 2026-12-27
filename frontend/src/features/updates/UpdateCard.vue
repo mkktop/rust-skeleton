@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { t } from '../../shared/i18n'
+import { useStorage } from '@vueuse/core'
+import config from '../../../../src-tauri/tauri.conf.json'
+import { t, tr } from '../../shared/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import UiSwitch from '../../shared/ui/UiSwitch.vue'
@@ -14,6 +16,15 @@ const emit = defineEmits<{
 
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'installing' | 'failed'
 import type { Release, Progress } from '../../shared/contracts'
+const beta = useStorage(config.identifier + '.updates.beta', props.info.version.includes('-beta.'))
+function selectTrack(value: boolean) {
+  if (working.value || value === beta.value) return
+  beta.value = value
+  release.value = undefined
+  error.value = ''
+  phase.value = 'idle'
+  emit('available','')
+}
 const phase = ref<Phase>('idle')
 const release = ref<Release>()
 const progress = ref<Progress>({ received: 0, total: null })
@@ -36,11 +47,11 @@ async function proceed() {
       progress.value = { received: 0, total: null }
       const channel = new Channel<Progress>()
       channel.onmessage = value => { progress.value = value }
-      await invoke('download_update', { version: release.value.version, progress: channel })
+      release.value.source = await invoke<string>('download_update', { version: release.value.version, progress: channel })
       phase.value = 'verified'
     } else {
       phase.value = 'checking'
-      release.value = await invoke<Release | null>('check_update') ?? undefined
+      release.value = await invoke<Release | null>('check_update', { beta: beta.value }) ?? undefined
       phase.value = release.value ? 'available' : 'current'
       emit('available', release.value?.version ?? '')
     }
@@ -66,10 +77,18 @@ onMounted(() => {
       <span v-if="!info.updatesEnabled">{{ t('此构建未配置更新源') }}</span>
     </div>
     <template v-if="info.updatesEnabled">
+      <div class="line track">
+        <span>{{ tr('更新通道','Release channel') }}</span>
+        <div role="group" :aria-label="tr('更新通道','Release channel')">
+          <button :aria-pressed="!beta" :disabled="working" @click="selectTrack(false)">Stable</button>
+          <button :aria-pressed="beta" :disabled="working" @click="selectTrack(true)">Beta</button>
+        </div>
+      </div>
+      <p v-if="beta" class="hint">{{ tr('测试版可能不稳定。切回 Stable 后，只会收到版本号更高的正式版。','Beta builds may be unstable. Switching to Stable will only offer newer stable versions.') }}</p>
       <div aria-live="polite">
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-if="phase === 'current'">{{ t('已是最新版本') }}</p>
-        <p v-if="release">{{ t('新版本 v') }}{{ release.version }}</p>
+        <p v-if="release">{{ t('新版本 v') }}{{ release.version }} <small>{{ release.source }}</small></p>
         <p v-if="release?.notes" class="notes">{{ release.notes }}</p>
         <div v-if="phase === 'downloading'" class="line">
           <progress :value="progress.total ? progress.received : undefined" :max="progress.total || 1"></progress>
@@ -87,6 +106,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.track { margin-top:14px }
+.track div { background:var(--background); border-radius:9px; padding:3px }
+.track [aria-pressed=true] { color:var(--accent); background:var(--surface); box-shadow:var(--shadow); border-color:var(--line) }
+.hint { color:var(--muted); font-size:13px }
+.line { flex-wrap:wrap }
 .updates { padding: 16px var(--inset); }
 .line { display: flex; align-items: center; gap: 10px; }
 .line { justify-content: space-between; }

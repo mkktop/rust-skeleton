@@ -116,3 +116,106 @@ test('resume after interruption only with identical installer', async () => {
     assert.equal(s3.calls.length, same ? 2 : 1)
   }
 })
+
+import { createHash } from 'node:crypto'
+import { providers, target, endpoint, metadata } from './channels.mjs'
+import { publishGithub } from './github.mjs'
+
+const github = providers({ github:'org/demo' })[0]
+const commit = 'a'.repeat(40)
+const githubData = version => metadata(github, version, 'signed', 'Release notes', 'org.demo')
+
+test('legacy R2 stays compatible, multiple sources are ordered and use separate paths', () => {
+  const config = { baseUrl:base.href, github:github.repo, customUrl:'https://mirror.example.org/test', primary:'github' }
+  const all = providers(config)
+  assert.deepEqual(all.map(p => p.id), ['github','r2','custom'])
+  assert.equal(endpoint(all[0]), 'https://github.com/org/demo/releases/latest/download/latest.json')
+  assert.equal(endpoint(all[1]), base.href + 'latest.json')
+  assert.equal(target(all[2],'1.2.3-beta.1').latest,'https://mirror.example.org/test/beta/latest.json')
+  assert.equal(target(all[1],'1.2.3').url, base.href + 'releases/1.2.3/' + file)
+  assert.equal(providers(config,{ UPDATE_PRIMARY:'custom' })[0].id,'custom')
+  for (const github of ['org','org/demo/extra','org/..','https://github.com/org/demo','org/a?token=x','org/a#b']) {
+    assert.throws(() => providers({ github }))
+  }
+  assert.throws(() => providers({ primary:'github', baseUrl:base.href }))
+  assert.throws(() => providers({ ...config, customUrl:base.href }))
+  assert.throws(() => providers({ customUrl:'http://insecure.example.org' }))
+})
+
+test('R2 beta publication never writes the stable pointer', async () => {
+  const provider = providers({baseUrl:base.href})[0]
+  const data = metadata(provider,'1.2.0-beta.3','signature','','org.demo')
+  const s3 = bucket(null)
+  await publish(s3,'bucket',target(provider,data.version).base,data,bytes,async () => {})
+  assert.equal(s3.calls[2].Key,'tools/demo/beta/latest.json')
+  assert.equal(s3.calls[1].Key,'tools/demo/beta/releases/1.2.0-beta.3/'+file)
+})
+
+function githubFixture(latest, options = {}) {
+  const calls = []
+  const assets = new Map()
+  const dest = target(github,latest.version)
+  const api = 'https://api.github.com/repos/org/demo'
+  const mock = async (url, init) => {
+    const path = new URL(url)
+    calls.push([init.method || 'GET',path.pathname])
+    if (path.host === 'api.github.com' || path.host === 'uploads.github.com') {
+      assert.equal(init.headers.Authorization,'Bearer test-token')
+      assert.equal(init.redirect,'error')
+      if (url === api+'/commits/v'+latest.version) return Response.json({ sha:options.commit ?? commit })
+      if (url === api+'/releases?per_page=100&page=1') return Response.json(options.list ?? [])
+      if (url === api+'/releases' && init.method === 'POST') {
+        const data = JSON.parse(init.body)
+        assert.equal(data.draft,true)
+        assert.equal(data.prerelease,dest.beta)
+        return Response.json({ ...data, assets:[], id:123 })
+      }
+      if (path.host === 'uploads.github.com') {
+        assert.equal(path.pathname,'/repos/org/demo/releases/123/assets')
+        const name = path.searchParams.get('name')
+        assets.set(name,init.body)
+        const digest = 'sha256:' + createHash('sha256').update(init.body).digest('hex')
+        return Response.json({ name, state:'uploaded', size:init.body.length, digest:options.digest ?? digest })
+      }
+      assert.equal(url,api+'/releases/123')
+      assert.equal(init.method,'PATCH')
+      assert.deepEqual(JSON.parse(init.body), { draft:false, make_latest:dest.beta?'false':'true' })
+      assert.equal(assets.size,3)
+      return Response.json({})
+    }
+    assert.equal(init.headers,undefined)
+    assert.equal(init.redirect,'manual')
+    if (url === endpoint(github)) return Response.redirect(dest.latest)
+    if ([dest.latest,dest.url].includes(url)) return Response.redirect('https://' + (options.cdn || 'release-assets.githubusercontent.com') + '/' + path.pathname.split('/').pop())
+    assert.equal(path.host,'release-assets.githubusercontent.com')
+    return new Response(assets.get(path.pathname.slice(1)))
+  }
+  return { calls, assets, mock }
+}
+
+test('publish a draft after all digests match, beta never replaces GitHub Latest', async () => {
+  for (const version of ['1.2.0','1.3.0-beta.1']) {
+    const latest = githubData(version)
+    const { assets, mock } = githubFixture(latest)
+    await publishGithub(github,latest,bytes,'test-token',commit,mock)
+    assert.deepEqual(JSON.parse(assets.get('latest.json').toString()),latest)
+    assert.equal(assets.get(file+'.sig').toString(),'signed\n')
+  }
+})
+
+test('stop before promotion on tag mismatch, downgrade, conflicting draft or corrupt attachment', async () => {
+  const latest = githubData('1.2.0')
+  for (const options of [{commit:'b'.repeat(40)}, {digest:'invalid'},
+    {list:[{tag_name:'v1.3.0',prerelease:false}]}, {list:[{tag_name:'v1.2.0',draft:true}]}]) {
+    const { mock,calls } = githubFixture(latest,options)
+    await assert.rejects(publishGithub(github,latest,bytes,'test-token',commit,mock))
+    assert.ok(!calls.some(([method]) => method === 'PATCH'))
+  }
+})
+
+test('GitHub public verification never follows an untrusted redirect', async () => {
+  const latest = githubData('1.2.0')
+  const { mock, calls } = githubFixture(latest,{cdn:'other.example.org'})
+  await assert.rejects(publishGithub(github,latest,bytes,'test-token',commit,mock),/尚未确认/)
+  assert.ok(!calls.some(([,path]) => path === '/latest.json'))
+})

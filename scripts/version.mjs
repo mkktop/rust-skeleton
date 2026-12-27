@@ -2,18 +2,18 @@ import { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 
 import { randomUUID } from 'node:crypto'
 import semver from 'semver'
 
-export function stable(version) {
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version) ||
-      !semver.valid(version) || version === '0.0.0' || version.split('.').some(n => +n > 65535)) {
-    throw Error('请输入 Windows 可用的正式版本号，例如 1.2.3')
+export function versionNumber(version) {
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?$/.test(version) ||
+      !semver.valid(version) || !semver.gt(version, '0.0.0') || version.replace('-beta.', '.').split('.').some(n => +n > 65535)) {
+    throw Error('请输入 Windows 可用的版本号，例如 1.2.3 或 1.2.3-beta.1')
   }
   return version
 }
 
 export function nextVersion(current, requested) {
-  stable(current)
+  versionNumber(current)
   if (!requested) return current
-  const next = stable(['patch', 'minor', 'major'].includes(requested)
+  const next = versionNumber(requested === 'beta' ? semver.inc(current, 'prerelease', 'beta', '1') : ['patch', 'minor', 'major'].includes(requested)
     ? semver.inc(current, requested) : requested)
   if (!semver.gt(next, current)) throw Error('新版本必须高于当前版本 ' + current)
   return next

@@ -1,5 +1,6 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import semver from 'semver'
+import { versionNumber } from './version.mjs'
 
 export const file = 'windows-x86_64-setup.exe'
 
@@ -14,9 +15,7 @@ export function source(value) {
 }
 
 export function manifest(base, version, signature, notes = '') {
-  if (!/^\d+\.\d+\.\d+$/.test(version) || !semver.valid(version) || !semver.gt(version, '0.0.0')) {
-    throw new Error('需要正式版本号，例如 0.1.1')
-  }
+  versionNumber(version)
   const url = new URL('releases/' + version + '/' + file, base).href
   return {
     version, notes, pub_date: new Date().toISOString(),

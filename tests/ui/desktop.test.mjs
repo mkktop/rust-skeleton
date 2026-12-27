@@ -55,7 +55,11 @@ function desktopFixture(safeMode) {
         }
         case 'plugin:event|listen': return 1
         case 'plugin:event|unlisten': return
-        case 'load_settings': return structuredClone(settings)
+        case 'check_update':
+          window.updateTrack = args.beta
+          return {version: args.beta ? '1.0.0-beta.2' : '0.9.0', notes:'Testing channels', source:'GitHub · org/demo'}
+        case 'download_update': return 'backup.example.org'
+        case 'load_settings': return { ...structuredClone(settings), updatesEnabled:!!window.enableUpdates }
         case 'save_settings': settings.preferences = args.input; return
         case 'export_settings': window.exported = JSON.parse(JSON.stringify(args.input)); return true
         case 'import_settings': return { ...settings.preferences, theme: 'dark', locale: 'zh-CN' }
@@ -283,7 +287,13 @@ test('development wizard validates inputs, handles dependencies and shows startu
   await button('下一步').click()
   await fits(page)
   if (process.env.UI_SHOTS) await page.screenshot({ path: process.env.UI_SHOTS + '/confirm.png' })
+  await page.getByLabel(/GitHub Releases 公开/).fill('https://invalid.example.org')
+  await button('生成项目').click()
+  await page.getByText(/仓库格式/).waitFor()
+  await page.getByLabel(/GitHub Releases 公开/).fill('org/demo')
+  await page.getByLabel(/自定义 HTTPS/).fill('https://updates.example.org/app/')
   await page.getByLabel(/R2 公开/).fill('https://example.invalid/my-app/')
+  await page.getByLabel('首选更新源').selectOption('github')
   await page.getByLabel('生成应用专属签名密钥').check()
   await button('生成项目').click()
   await page.getByText(/两次输入一致/).waitFor()
@@ -304,6 +314,9 @@ test('development wizard validates inputs, handles dependencies and shows startu
   assert.equal(data.project.splash, true)
   assert.equal(data.project.tagline, '记录想法，整理日常')
   assert.equal(data.project.icon, true)
+  assert.equal(data.project.github, 'org/demo')
+  assert.equal(data.project.primary, 'github')
+  assert.equal(data.project.customUrl, 'https://updates.example.org/app/')
   assert.equal(data.project.password, '')
   assert.match(data.copied, /my-app'\nnpm ci\nnpm run dev/)
   await button('再建一个').click()
@@ -560,4 +573,31 @@ test('64 tasks stay paginated with filters and navigation intact', async t => {
   await button('任务中心').click()
   assert.equal(await page.getByLabel('搜索任务').inputValue(),'example-63')
   await page.getByText('example-63.txt').waitFor()
+})
+
+test('switching update channels clears a verified package and remembers the choice', async t => {
+  const { page, button } = await setup(t,520,480)
+  await page.addInitScript(() => { window.enableUpdates = true })
+  await page.reload()
+  await button('设置').click()
+  await button('更新与诊断').click()
+  assert.equal(await button('Stable').getAttribute('aria-pressed'),'true')
+  await button('检查更新').click()
+  await page.getByText('GitHub · org/demo').waitFor()
+  assert.equal(await page.evaluate(() => window.updateTrack),false)
+  await button('下载更新').click()
+  await page.getByText('backup.example.org').waitFor()
+  await button('退出并安装').waitFor()
+  await button('Beta').click()
+  assert.equal(await button('退出并安装').count(),0)
+  await button('检查更新').click()
+  await page.getByText(/新版本 v1.0.0-beta.2/).waitFor()
+  assert.equal(await page.evaluate(() => window.updateTrack),true)
+  await fits(page)
+  await page.reload()
+  await button('更新与诊断').click()
+  assert.equal(await button('Beta').getAttribute('aria-pressed'),'true')
+  await button('Stable').click()
+  await button('检查更新').waitFor()
+  assert.equal(await page.evaluate(() => window.commands.includes('install_update')),false)
 })

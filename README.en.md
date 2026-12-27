@@ -67,7 +67,7 @@ Run `npm run dev` in the template directory and open **New project**.
 1. **Project** — Enter a project name, display name, unique application ID and version. Pick a parent folder for the new project directory.
 2. **Brand** — Choose a square PNG or SVG, then preview the accent color and splash screen. You can [change the branding](docs/BRANDING.md) later.
 3. **Modules** — Start with Minimal, Recommended or All. Keep the text analysis example if you want a working reference for calling Rust from Vue.
-4. **Create** — Check the output path and optionally initialize Git. Leave the R2 directory blank to defer updates, then select **Create project**.
+4. **Create** — Check the output path and optionally initialize Git. Choose GitHub Releases, R2 or custom HTTPS mirrors, or leave them blank to defer updates, then select **Create project**.
 
 The wizard generates source files only. Copy the startup commands from the result screen, stop the template process with `Ctrl+C`, then paste and run the commands. For a sibling project named `batch-tools`, run the following from the template directory.
 
@@ -103,7 +103,8 @@ The CLI installs dependencies, builds the frontend and checks the Rust workspace
 | `--accent` | Choose `indigo` (default), `ocean`, `jade`, `berry` or a hex color such as `"#067967"` |
 | `--tagline` · `--no-splash` | Set the splash tagline or disable the splash screen |
 | `--modules` | Pass a comma-separated list, `all` or `none` to replace the default selection |
-| `--r2-url` · `--keygen` | Set a public HTTPS update directory. With a URL set, optionally generate a dedicated signing key pair |
+| `--github-repo` · `--r2-url` · `--static-url` | Public GitHub repository, R2 URL and custom HTTPS directory. Multiple sources are supported |
+| `--primary` · `--keygen` | Choose a primary source and optionally generate a dedicated signing key pair |
 | `--git` · `--skip-check` | Initialize a local Git repository or skip dependency installation and build checks |
 
 Use `npm run create -- --help` for the full syntax. The generator preserves existing directories and keys. If you generate a key, back up `$HOME/.tauri/<identifier>.key` and its password separately.
@@ -199,9 +200,11 @@ Run these commands in the generated project root. **For a local installer, run `
 | Preview | `npm run release:plan` | Application, version and release notes. No keys required |
 | Signed package | `npm run release` | Check, build and verify the current version in `target/updates/<version>/` |
 | Verify again | `npm run release:verify` | Check the installer signature, version and local download with the public key |
-| Publish to R2 | `npm run release:publish` | Upload the verified installer and check it through the public URL before promoting the manifest |
+| Publish to GitHub | `npm run release:publish -- --provider github` | Validate the tag and draft assets. Beta releases do not change Latest |
+| Static export | `npm run release:publish -- --provider custom` | Export a directory for deployment on your own server |
+| Publish to R2 | `npm run release:publish -- --provider r2` | Upload the verified installer and check it through the public URL before promoting the manifest |
 
-For in-app updates, [configure a separate R2 directory and signing key for each app](docs/R2-UPDATES.md) before distributing its first signed installer. Users of standard builds need to install that signed version manually once. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode.
+For in-app updates, [configure public sources and a per-app signing key](docs/RELEASE.md) before distributing its first signed installer. Users of standard builds need to install that signed version manually once. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode.
 
 Before rollout, test an upgrade between two versions and confirm that preferences survive. These commands preview a patch bump, update the version and [changelog](CHANGELOG.md), then build a signed package locally. Upload separately with `npm run release:publish`.
 
@@ -210,7 +213,7 @@ npm run release:plan -- patch --notes "Fix progress when retrying a task"
 npm run release -- patch --notes "Fix progress when retrying a task"
 ```
 
-[Windows CI](.github/workflows/windows.yml) checks branches and pull requests. The [signing workflow](.github/workflows/release.yml) validates `vX.Y.Z` tags and archives the signed package by default. See the [release guide](docs/RELEASE.md) for opt-in uploads, retries and upgrade testing.
+[Windows CI](.github/workflows/windows.yml) checks branches and pull requests. The [signing workflow](.github/workflows/release.yml) validates `vX.Y.Z` and `vX.Y.Z-beta.N` tags and archives the signed package by default. See the [release guide](docs/RELEASE.md) for opt-in uploads, retries and upgrade testing.
 
 ## Contributing
 

@@ -65,7 +65,7 @@ npm ci
 1. **基本信息**　填写项目名、显示名称、唯一应用标识和版本。选择父目录，向导会在其中新建项目文件夹。
 2. **品牌外观**　选择方形 PNG 或 SVG，预览配色和启动页。生成后仍可[修改图标和主题](docs/BRANDING.md)。
 3. **功能模块**　可选精简、推荐、全部或四种应用场景，再搜索模块、查看依赖并选择启动首页。想参考完整的 Rust 与 Vue 调用示例，可以勾选保留「文本统计」。
-4. **生成配置**　核对路径，按需初始化 Git。暂时不用在线更新时，留空 R2 目录，点击「生成项目」。
+4. **生成配置**　核对路径，按需初始化 Git。可选择 GitHub Releases、R2 和自定义 HTTPS 目录，暂时不用在线更新时留空，点击「生成项目」。
 
 向导只生成源码。复制结果页的启动命令，在模板终端按 `Ctrl+C` 停止开发进程，再粘贴运行。假设新项目与模板同级，名为 `batch-tools`，从模板目录启动它的命令如下。
 
@@ -101,7 +101,8 @@ npm run dev
 | `--accent` | 主题配色，可选 `indigo`（默认）、`ocean`、`jade`、`berry` 或十六进制色值，例如 `"#067967"` |
 | `--tagline` · `--no-splash` | 设置启动页副标题，或关闭启动页 |
 | `--modules` | 逗号分隔的模块名，或 `all`、`none`。显式指定时替换默认组合 |
-| `--r2-url` · `--keygen` | 写入公开 HTTPS 更新目录。提供目录后可同时生成独立的签名密钥 |
+| `--github-repo` · `--r2-url` · `--static-url` | 配置公开 GitHub 仓库、R2 目录或自定义 HTTPS 更新源。可同时使用 |
+| `--primary` · `--keygen` | 设置首选来源，按需生成独立签名密钥 |
 | `--git` · `--skip-check` | 初始化本地 Git 仓库，或跳过依赖安装与编译检查 |
 
 运行 `npm run create -- --help` 查看完整语法。生成器不会覆盖已有目录或密钥。若启用密钥生成，请分别备份 `$HOME/.tauri/<应用标识>.key` 和口令。
@@ -197,9 +198,11 @@ flowchart LR
 | 预览发布 | `npm run release:plan` | 查看应用、版本和更新说明，无需密钥 |
 | 签名打包 | `npm run release` | 检查、构建并验证当前版本，产物位于 `target/updates/<版本>/` |
 | 复验产物 | `npm run release:verify` | 用公钥验证安装包、版本及本机下载流程 |
-| 发布到 R2 | `npm run release:publish` | 上传已验签的安装包，公网回读通过后切换更新清单 |
+| 发布到 GitHub Releases | `npm run release:publish -- --provider github` | 校验版本标签，上传草稿并核对附件，Beta 标为预发布 |
+| 自有服务器 | `npm run release:publish -- --provider custom` | 导出静态目录，供独立部署 |
+| 发布到 R2 | `npm run release:publish -- --provider r2` | 上传已验签的安装包，公网回读通过后切换更新清单 |
 
-需要在线更新时，先为每个应用配置[独立的 R2 目录和签名密钥](docs/R2-UPDATES.md)，再分发首个签名安装包。普通安装包的用户需要手动安装一次签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与 Windows Authenticode 代码签名各自独立。
+需要在线更新时，在[发布指南](docs/RELEASE.md)中选择更新源、配置签名密钥和备用来源，再分发首个签名安装包。普通安装包的用户需要手动安装一次签名版本。**私钥和 R2 写入凭据只保存在发布机或 CI 密钥管理中。** Tauri 更新签名与 Windows Authenticode 代码签名各自独立。
 
 首次发布前，用两个版本在测试机上验证下载、安装和设置保留。以下命令先预览补丁版本，再更新版本号和 [CHANGELOG.md](CHANGELOG.md)，最后在本地构建签名包。上传需要单独执行 `npm run release:publish`。
 
@@ -208,7 +211,7 @@ npm run release:plan -- patch --notes "修复任务重试时的进度显示"
 npm run release -- patch --notes "修复任务重试时的进度显示"
 ```
 
-[Windows CI](.github/workflows/windows.yml) 检查分支和拉取请求。[签名工作流](.github/workflows/release.yml) 校验 `vX.Y.Z` 标签，默认只归档签名包。自动上传、失败重试和跨版本验收见[发布指南](docs/RELEASE.md)。
+[Windows CI](.github/workflows/windows.yml) 检查分支和拉取请求。[签名工作流](.github/workflows/release.yml) 校验 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签，默认只归档签名包。自动上传、失败重试和跨版本验收见[发布指南](docs/RELEASE.md)。
 
 ## 参与开发
 

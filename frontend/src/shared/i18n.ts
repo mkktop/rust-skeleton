@@ -33,7 +33,7 @@ const errors: Record<string, string> = {
   UPDATE_DISABLED: 'No update source configured.',
   UPDATE_CONFIG: 'Invalid update source.',
   UPDATE_CHECK: 'Cannot check for updates. Check your connection.',
-  UPDATE_SOURCE: 'Installer URL does not match the update source.',
+  UPDATE_SOURCE: 'Manifest, release channel or installer URL does not match the app.',
   UPDATE_DOWNLOAD: 'Download or signature verification failed. Nothing was installed.',
   UPDATE_INSTALL: 'Cannot launch the installer. Check for updates again.',
   TEXT_TOO_LARGE: english['文本超过 1 MiB，请缩短后重试。'],
