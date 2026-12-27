@@ -6,11 +6,11 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { source } from './r2.mjs'
+import { providers } from './channels.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
-const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
+const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'github-repo', 'static-url', 'primary', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
 const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
 const catalog = JSON.parse(readFileSync(join(root, 'frontend/modules.json'), 'utf8'))
 const preset = catalog.recommended.join(',')
@@ -42,11 +42,14 @@ async function ask() {
     const accent = await field('配色（indigo、ocean、jade、berry 或 #RRGGBB）', 'indigo')
     const hideSplash = await yes('关闭启动页')
     const tagline = hideSplash ? '' : await field('启动页副标题（选填）')
-    const url = await field('R2 公开更新目录（HTTPS，留空暂不启用）')
-    const keygen = url ? await yes('生成新的签名密钥') : false
+    const github = await field('GitHub Releases 公开仓库（owner/repo，选填）')
+    const url = await field('R2 公开更新目录（HTTPS，选填）')
+    const custom = await field('自定义 HTTPS 目录（选填）')
+    const primary = [github,url,custom].filter(Boolean).length > 1 ? await field('主更新源（github、r2 或 custom）',github ? 'github' : 'r2') : ''
+    const keygen = url || custom || github ? await yes('生成新的签名密钥') : false
     const git = await yes('初始化 Git 仓库')
     return { name, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
-      'r2-url': url, keygen, git, modules: selected }
+      'r2-url': url, 'github-repo':github, 'static-url':custom, primary, keygen, git, modules: selected }
   } finally { input.close() }
 }
 
@@ -66,8 +69,14 @@ function validate(o) {
   if (!/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(o.version) ||
       o.version === '0.0.0' || o.version.split('.').some(n => +n > 65535)) throw Error('请使用有效版本，例如 0.1.0')
   if (o.icon && (!/\.(svg|png)$/i.test(o.icon) || !lstatSync(o.icon).isFile())) throw Error('请选择 PNG 或 SVG 文件')
-  if (o.keygen && !o['r2-url']) throw Error('生成签名密钥前请提供 --r2-url')
-  if (o['r2-url']) source(o['r2-url'])
+  const sources = providers({ baseUrl:o['r2-url'], github:o['github-repo'], customUrl:o['static-url'], primary:o.primary })
+  if (o.keygen && !sources.length) throw Error('生成签名密钥前请先配置更新源')
+  o.release = { baseUrl:'' }
+  for (const p of sources) {
+    if (p.repo) o.release.github = p.repo
+    else o.release[p.id === 'r2' ? 'baseUrl' : 'customUrl'] = p.base.href
+  }
+  if (sources.length > 1) o.release.primary = sources[0].id
   const display = json(join(root,'frontend/display.json'))
   for (const key of Object.keys(display)) display[key] = o[key] ?? o.display?.[key] ?? display[key]
   const choices = {
@@ -154,7 +163,7 @@ async function render(o, dir, key) {
   for (const file of ['.gitignore', 'LICENSE', 'frontend/modules.json', 'scripts/add.mjs', 'scripts/templates', 'scripts/contracts.mjs', 'scripts/upgrade.mjs', 'scripts/check.mjs', 'docs/MODULES.md', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
     'frontend/index.html', 'frontend/src', 'frontend/package.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts',
     'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
-    'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs',
+    'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs', 'scripts/channels.mjs', 'scripts/github.mjs',
     'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
     'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
     'docs/RELIABILITY.md', 'docs/BRANDING.md',
@@ -223,7 +232,7 @@ async function render(o, dir, key) {
     tagline: o['no-splash'] ? '' : o.tagline.trim(),
   })
   run(process.execPath, [cli, 'icon', mark, '-o', 'src-tauri/icons'], true)
-  const release = { baseUrl: o['r2-url'] ? source(o['r2-url']).href : '' }
+  const release = o.release
   writeFileSync(dest('CHANGELOG.md'), '# 更新日志\n\n## [未发布]\n\n## [' + o.version + ']\n\n- ' + o.product + ' 首次发布。\n')
   writeFileSync(dest('README.md'), [
     '# ' + o.product, '', '使用边界见 [LICENSE](LICENSE)。开发工具说明见 [模块指南](docs/MODULES.md)。', '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
@@ -265,7 +274,7 @@ try {
     o['skip-check'] = true
     if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
   }
-  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--r2-url HTTPS目录] [--keygen] [--git] [--skip-check]')
+  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
   else {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name

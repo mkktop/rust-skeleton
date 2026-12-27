@@ -36,6 +36,7 @@ export interface DesktopInfo {
 export interface Release {
   version: string
   notes: string | null
+  source: string
 }
 export interface Progress {
   received: number

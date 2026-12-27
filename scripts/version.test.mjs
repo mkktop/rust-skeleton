@@ -7,11 +7,11 @@ import { versionPlan, versionFiles, nextVersion, withEdits } from './version.mjs
 
 const log = '# 更新日志\n\n## [未发布]\n\n- 修复日志\n\n## [1.2.3]\n\n- 上一版\n'
 
-test('bump stable workspace versions only', () => {
-  for (const [bump, expected] of [['patch', '1.2.4'], ['minor', '1.3.0'], ['major', '2.0.0'], ['2.7.8', '2.7.8']]) {
+test('bump stable and numbered beta versions', () => {
+  for (const [bump, expected] of [['patch', '1.2.4'], ['minor', '1.3.0'], ['major', '2.0.0'], ['2.7.8', '2.7.8'], ['beta', '1.2.4-beta.1']]) {
     assert.equal(nextVersion('1.2.3', bump), expected)
   }
-  for (const invalid of ['1.2.3', '1.0.0', '1.2.4-beta.1', '99999.0.0', 'v1.2.4', '1.2.04', 'next']) {
+  for (const invalid of ['1.2.3', '1.0.0', '1.2.4-beta.0', '1.2.4-rc.1', '1.2.4-beta.65536', '99999.0.0', 'v1.2.4', '1.2.04', 'next']) {
     assert.throws(() => nextVersion('1.2.3', invalid))
   }
 })

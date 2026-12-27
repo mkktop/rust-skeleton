@@ -3106,6 +3106,7 @@ dependencies = [
  "rfd",
  "rusqlite",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "serialport",

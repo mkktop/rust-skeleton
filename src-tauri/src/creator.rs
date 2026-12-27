@@ -99,6 +99,12 @@ pub struct Project {
     git: bool,
     icon: bool,
     url: String,
+    #[serde(default)]
+    github: String,
+    #[serde(default)]
+    custom_url: String,
+    #[serde(default)]
+    primary: String,
     keygen: bool,
     password: String,
     #[serde(default)]
@@ -141,6 +147,7 @@ fn generate(
         "no-splash": !input.splash, "tagline": input.tagline,
         "modules": if input.modules.is_empty() { "none".into() } else { input.modules.join(",") },
         "git": input.git, "example": input.example, "r2-url": input.url,
+        "github-repo": input.github, "static-url": input.custom_url, "primary": input.primary,
         "keygen": input.keygen, "password": input.password, "display": input.display
     });
     // Neither paths nor secrets become shell arguments. Only the bundled template script can run.
