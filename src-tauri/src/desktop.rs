@@ -317,7 +317,6 @@ pub fn test_notification(app: AppHandle) -> Result<(), CommandError> {
 pub async fn recent_logs(
     data: tauri::State<'_, crate::platform::LocalData>,
 ) -> Result<Vec<String>, CommandError> {
-    use std::io::{Read, Seek, SeekFrom};
     let failure = || CommandError {
         code: "LOG_READ",
         message: "暂时无法读取日志，请稍后重试。",
@@ -337,18 +336,31 @@ pub async fn recent_logs(
     let Some(path) = latest else {
         return Ok(Vec::new());
     };
-    let mut file = std::fs::File::open(path).map_err(|_| failure())?;
-    let offset = file
-        .metadata()
-        .map_err(|_| failure())?
-        .len()
-        .saturating_sub(65536);
-    file.seek(SeekFrom::Start(offset)).map_err(|_| failure())?;
+    std::fs::File::open(path)
+        .and_then(|file| tail(file, 65536))
+        .map_err(|_| failure())
+}
+
+// Newest first. Reading from the middle of a file usually starts inside a line, which
+// would otherwise appear as an entry without a time or level.
+#[cfg(feature = "log-viewer")]
+fn tail(mut file: impl std::io::Read + std::io::Seek, limit: u64) -> std::io::Result<Vec<String>> {
+    use std::io::{Read, SeekFrom};
+    let offset = file.seek(SeekFrom::End(0))?.saturating_sub(limit);
+    // Include the previous byte to tell a whole first line from a partial one.
+    let start = offset.saturating_sub(1);
+    file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
-    file.take(65536)
-        .read_to_end(&mut bytes)
-        .map_err(|_| failure())?;
-    Ok(String::from_utf8_lossy(&bytes)
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    let mut text = &bytes[..];
+    if offset > 0 {
+        let end = text
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(text.len(), |i| i + 1);
+        text = &text[end..];
+    }
+    Ok(String::from_utf8_lossy(text)
         .lines()
         .rev()
         .take(200)
@@ -374,4 +386,22 @@ pub fn window_control(window: tauri::WebviewWindow, action: &str) -> Result<(), 
         _ => return Err("WINDOW"),
     }
     .map_err(|_| "WINDOW")
+}
+
+#[cfg(all(test, feature = "log-viewer"))]
+mod tests {
+    use super::tail;
+    use std::io::Cursor;
+
+    #[test]
+    fn log_tail_is_newest_first_and_drops_a_partial_first_line() {
+        let read = |text: &str, limit| tail(Cursor::new(text.as_bytes()), limit).unwrap();
+        assert_eq!(read("one\ntwo\n", 100), ["two", "one"]);
+        assert_eq!(read("first\nsecond\nthird\n", 10), ["third"]);
+        // A limit on a line boundary keeps the complete line.
+        assert_eq!(read("first\nsecond\nthird\n", 13), ["third", "second"]);
+        assert_eq!(read("没有换行的长日志", 4), [""; 0]);
+        assert!(read("", 100).is_empty());
+        assert_eq!(read(&"x\n".repeat(300), 65536).len(), 200);
+    }
 }

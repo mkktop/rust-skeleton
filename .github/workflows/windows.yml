@@ -65,6 +65,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: generated-${{ matrix.preset }}
-      - run: rustup component add rustfmt
+      - run: rustup component add rustfmt clippy
       - run: npm ci
       - run: npm run test:matrix -- ${{ matrix.preset }}

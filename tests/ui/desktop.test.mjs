@@ -70,7 +70,12 @@ function desktopFixture(safeMode) {
         case 'check_service': window.check = structuredClone(args); return
         case 'download_sources': return ['https://example.invalid/notes.zip']
         case 'run_download': return 'done'
-        case 'ports': return ['COM8']
+        case 'ports': return window.portList ?? ['COM8']
+        case 'serial_connect':
+          window.serial = args.events
+          window.serial.onmessage(['connected',[]])
+          return
+        case 'serial_send': (window.sent ??= []).push(args.data); return
         case 'records': return args.action === 'save' ? [[args.key,args.value]] : []
         case 'focus_window': return
         case 'list_files': return window.manyFiles ? Array.from({ length:64 }, (_,id) => ({
@@ -532,6 +537,45 @@ test('task center keeps transfers and cache state across navigation', async t =>
   await page.getByText('edited', { exact:true }).waitFor({ state:'detached' })
   await button('下载管理').click()
   await page.getByText(/已完成 ·/).waitFor()
+})
+
+test('serial console joins split characters, switches to HEX and sends exact bytes', async t => {
+  const { page, button } = await setup(t, 520, 480)
+  await page.evaluate(() => { window.portList = ['COM3','COM8'] })
+  await button('串口通信').click()
+  await button('刷新设备').click()
+  await page.waitForFunction(() => [...document.querySelectorAll('option')].some(n => n.text === 'COM8'))
+  const port = page.getByRole('combobox', { name:'串口通信' })
+  await port.selectOption('COM8')
+  await button('刷新设备').click()
+  assert.equal(await port.inputValue(),'COM8')
+  await button('连接').click()
+  await page.getByText('已连接', { exact:true }).waitFor()
+  const receive = bytes => page.evaluate(data => window.serial.onmessage(['data',data]), bytes)
+  const bytes = [...Buffer.from('温度正常\n')]
+  await receive(bytes.slice(0,4))
+  await receive(bytes.slice(4))
+  await page.getByText('温度正常', { exact:true }).waitFor()
+  const message = page.getByLabel('消息', { exact:true })
+  await page.getByLabel('行尾').selectOption('crlf')
+  await message.fill('AT')
+  await button('发送').click()
+  await page.waitForFunction(() => window.sent?.length === 1)
+  await page.getByLabel('HEX').check()
+  await receive([0xaa,0x05])
+  await page.getByText('AA 05', { exact:true }).waitFor()
+  await message.fill('AA 5')
+  await button('发送').click()
+  await page.getByText(/成对的十六进制数/).waitFor()
+  assert.equal(await message.inputValue(),'AA 5')
+  await message.fill('AA 55')
+  await button('发送').click()
+  await page.waitForFunction(() => window.sent.length === 2)
+  assert.deepEqual(await page.evaluate(() => window.sent),[[65,84,13,10],[0xaa,0x55]])
+  await fits(page)
+  await button('断开').click()
+  await page.getByText('已断开', { exact:true }).waitFor()
+  assert.equal(await page.evaluate(() => window.sent.at(-1)),null)
 })
 
 test('palette, browser history and persistent display options', async t => {

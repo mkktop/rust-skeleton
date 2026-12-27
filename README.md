@@ -41,9 +41,9 @@
 
 ## 快速开始
 
-在 macOS 上准备 Xcode 命令行工具、Git、Node.js 22.12+（含 npm）和 Rust stable。正式签名和公证还需要 Xcode 和 Apple Developer 账号。
+在 macOS 上准备 Xcode 命令行工具、Git、Node.js 22.12+（含 npm）和 Rust stable 1.94+。正式签名和公证还需要 Xcode 和 Apple Developer 账号。
 
-在 Windows 上准备 Git、Node.js 22.12+（含 npm）、Rust stable MSVC、Visual Studio C++ 生成工具和 WebView2。缺少组件时请参阅 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
+在 Windows 上准备 Git、Node.js 22.12+（含 npm）、Rust stable MSVC 1.94+、Visual Studio C++ 生成工具和 WebView2。缺少组件时请参阅 [Tauri 开发环境指南](https://v2.tauri.app/start/prerequisites/)。
 
 在 PowerShell 中下载模板并安装依赖。
 
@@ -144,7 +144,7 @@ npm run dev
 | --- | --- | --- |
 | 基础功能 | `settings` · `logging` · `diagnostics` · `updater` | 设置持久化、文件日志、诊断与安全模式、签名在线更新 |
 | 文件与下载 | `file-tools` · `downloads` | 递归选择、批量复制、并发限速与断点续传 |
-| 设备与消息 | `serial` · `websocket` | 串口收发、WSS 心跳和自动重连 |
+| 设备与消息 | `serial` · `websocket` | 串口文本与十六进制收发、WSS 心跳和自动重连 |
 | 应用体验 | `cache` · `multi-window` · `onboarding` | 本地缓存、任务辅助窗口和首次引导 |
 | 窗口管理 | `single-instance` · `window-state` | 再次启动时唤起已有窗口，恢复位置、大小和最大化状态 |
 | 常驻工具 | `tray` · `autostart` · `shortcut` | 隐藏到托盘、登录启动、全局快捷键唤起 |
@@ -238,6 +238,6 @@ cargo test --workspace --locked
 npm run build:web
 ```
 
-运行 `npm run test:unit` 检查模块依赖、预设、配色和缓存。修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。模板的 Windows CI 也会运行这些测试。测试使用前端构建产物，模拟桌面命令，覆盖深浅主题、三种窗口尺寸、分页、菜单、设置、安全模式和异常上报。
+运行 `npm run test:unit` 检查模块依赖、预设、配色、缓存和串口数据转换。修改界面后，在装有 Microsoft Edge 的 Windows 电脑上运行 `npm ci --prefix tests/ui` 和 `npm test --prefix tests/ui`。模板的 Windows CI 也会运行这些测试。测试使用前端构建产物，模拟桌面命令，覆盖深浅主题、三种窗口尺寸、分页、菜单、设置、安全模式和异常上报。
 
 在 [Issues](https://github.com/mkktop/rust-skeleton/issues) 报告问题时，请附上操作系统版本和处理器架构、启用的模块、复现步骤和已脱敏的错误信息。Linux 尚未完成打包与更新验证。

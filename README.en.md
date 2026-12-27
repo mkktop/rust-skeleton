@@ -41,9 +41,9 @@ Generate a standalone app for **Windows x64 or macOS (Apple Silicon and Intel)**
 
 ## Quick start
 
-On macOS, install the Xcode command line tools, Git, Node.js 22.12+ with npm and stable Rust. Production Mac builds also require Xcode, a Developer ID Application certificate and notarization credentials.
+On macOS, install the Xcode command line tools, Git, Node.js 22.12+ with npm and stable Rust 1.94+. Production Mac builds also require Xcode, a Developer ID Application certificate and notarization credentials.
 
-On Windows, install Git, Node.js 22.12+ with npm, Rust stable MSVC, Visual Studio C++ Build Tools and WebView2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for setup instructions.
+On Windows, install Git, Node.js 22.12+ with npm, Rust stable MSVC 1.94+, Visual Studio C++ Build Tools and WebView2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for setup instructions.
 
 Clone the repository and install dependencies in PowerShell.
 
@@ -142,7 +142,7 @@ Providing an update source enables `updater`. Minimal mode rejects examples and 
 | --- | --- | --- |
 | Infrastructure | `settings` · `logging` · `diagnostics` · `updater` | Persistent preferences, file logs, diagnostics and recovery, signed updates |
 | Files and downloads | `file-tools` · `downloads` | Recursive selection, batch copies, resumable and rate-limited downloads |
-| Devices and messages | `serial` · `websocket` | Serial text I/O, WSS heartbeat and reconnect |
+| Devices and messages | `serial` · `websocket` | Serial text and HEX I/O, WSS heartbeat and reconnect |
 | App experience | `cache` · `multi-window` · `onboarding` | Local cache, companion window and welcome guide |
 | Window management | `single-instance` · `window-state` | Focus the running app and restore window position, size and maximized state |
 | Background utilities | `tray` · `autostart` · `shortcut` | Hide to tray, start at login and recall the window with a global shortcut |

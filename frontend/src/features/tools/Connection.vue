@@ -5,6 +5,7 @@ import UiTerminal from '../../shared/ui/UiTerminal.vue'
 import { t, tr } from '../../shared/i18n'
 import { errorMessage, preview } from '../../shared/desktop'
 import { toast } from '../../shared/ui/toast'
+import { createReader, encode, MAX_SEND, type Ending } from './serial'
 
 const props = defineProps<{ kind: 'serial' | 'socket' }>()
 const ports = ref<string[]>([])
@@ -13,35 +14,53 @@ const baud = ref(115200)
 const state = ref('idle')
 const message = ref('')
 const transcript = ref('')
+const hex = ref(false)
+const ending = ref<Ending>('none')
+let reader = createReader()
 let session = 0
 
 async function refresh() {
   try {
     ports.value = await invoke<string[]>('ports')
-    port.value = ports.value[0] ?? ''
+    if (!ports.value.includes(port.value)) port.value = ports.value[0] ?? ''
   } catch (error) { toast(errorMessage(error), true) }
 }
 async function toggle() {
   const current = ++session
   try {
     if (state.value !== 'idle') {
-      await invoke(props.kind + '_send', { text: null })
+      await invoke(props.kind + '_send', props.kind === 'serial' ? { data: null } : { text: null })
       state.value = 'idle'
       return
     }
     state.value = 'waiting'
-    const events = new Channel<[string,string]>()
+    reader = createReader()
+    const events = new Channel<[string, string | number[]]>()
     events.onmessage = ([type, data]) => {
       if (current !== session) return
-      if (type === 'data') transcript.value = (transcript.value + data + (props.kind === 'socket' ? '\n' : '')).slice(-16384)
+      if (type === 'data') {
+        const text = typeof data === 'string' ? data + '\n' : reader.read(data, hex.value)
+        transcript.value = (transcript.value + text).slice(-16384)
+      }
       else state.value = type
     }
     await invoke(props.kind + '_connect', { events, port: port.value, baud: baud.value })
   } catch (error) { state.value = 'idle'; toast(errorMessage(error), true) }
 }
 async function send() {
-  try { await invoke(props.kind + '_send', { text: message.value }); message.value = '' }
-  catch (error) { toast(errorMessage(error), true) }
+  try {
+    if (props.kind === 'serial') {
+      const data = encode(message.value, hex.value, ending.value)
+      if (!data) return toast(tr('请输入成对的十六进制数，例如 AA 55 0D','Use pairs of hex digits, such as AA 55 0D'), true)
+      if (data.length > MAX_SEND) return toast(tr('单次最多发送 4096 字节','Send up to 4096 bytes at a time'), true)
+      await invoke('serial_send', { data })
+    } else await invoke('socket_send', { text: message.value })
+    message.value = ''
+  } catch (error) { toast(errorMessage(error), true) }
+}
+function clear() {
+  transcript.value = ''
+  reader.clear()
 }
 </script>
 
@@ -66,9 +85,22 @@ async function send() {
     <p v-if="preview">{{ tr('请在桌面版连接设备。','Connect from the desktop app.') }}</p>
     <UiTerminal :text="transcript" :label="t('接收')"/>
     <form class="tools-row" @submit.prevent="send">
-      <input v-model="message" :placeholder="t('消息')" :aria-label="t('消息')" maxlength="4096">
-      <button class="outline" :disabled="!message || state !== 'connected'">{{ t('发送') }}</button>
-      <button type="button" @click="transcript = ''">{{ t('清空') }}</button>
+      <input v-model="message" class="message" :placeholder="kind === 'serial' && hex ? 'AA 55 0D' : t('消息')" :aria-label="t('消息')" :maxlength="hex ? 16384 : MAX_SEND" spellcheck="false">
+      <template v-if="kind === 'serial'">
+        <select v-model="ending" :disabled="hex" :aria-label="tr('行尾','Line ending')" :title="tr('发送文本时附加的行尾','Appended to text messages')">
+          <option value="none">{{ tr('无行尾','No ending') }}</option>
+          <option value="lf">LF \n</option>
+          <option value="cr">CR \r</option>
+          <option value="crlf">CRLF \r\n</option>
+        </select>
+        <label><input v-model="hex" type="checkbox"> HEX</label>
+      </template>
+      <button class="outline" :disabled="(!message && (kind !== 'serial' || hex || ending === 'none')) || state !== 'connected'">{{ t('发送') }}</button>
+      <button type="button" @click="clear">{{ t('清空') }}</button>
     </form>
   </section>
 </template>
+<style scoped>
+.message { flex:1 1 180px }
+label { display:flex; align-items:center; gap:5px; white-space:nowrap }
+</style>

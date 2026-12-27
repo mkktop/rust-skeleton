@@ -91,10 +91,10 @@ impl Queue {
     }
 }
 
-fn select(app: &AppHandle, paths: Vec<PathBuf>) {
+fn select(app: &AppHandle, paths: Vec<PathBuf>, unreadable: usize) {
     let files = app.state::<Files>();
     let candidates = inspect(&paths);
-    let skipped = paths.len() - files.lock().unwrap().add(&candidates);
+    let skipped = unreadable + paths.len() - files.lock().unwrap().add(&candidates);
     let _ = app.emit_to("main", "files-selected", skipped);
 }
 
@@ -108,7 +108,7 @@ pub fn setup(app: &AppHandle) {
             if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
                 let app = handle.clone();
                 let paths = paths.clone();
-                tauri::async_runtime::spawn_blocking(move || select(&app, paths));
+                tauri::async_runtime::spawn_blocking(move || select(&app, paths, 0));
             }
         });
     }
@@ -124,6 +124,7 @@ pub async fn pick_files(app: AppHandle) -> Result<(), CommandError> {
                     .into_iter()
                     .map(|file| file.path().to_owned())
                     .collect(),
+                0,
             )
         })
         .await
@@ -358,6 +359,38 @@ const IO_ERROR: CommandError = CommandError {
     message: "文件操作失败，请检查目标目录。",
 };
 
+// Skip and count protected subfolders, such as System Volume Information, rather than
+// rejecting the whole selection. An unreadable root or an exhausted budget still fails.
+#[cfg(feature = "file-tools")]
+fn walk(root: PathBuf, mut budget: usize) -> Option<(Vec<PathBuf>, usize)> {
+    let (mut paths, mut unreadable) = (Vec::new(), 0);
+    let mut entered = false;
+    let mut stack = vec![root];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            if !entered {
+                return None;
+            }
+            unreadable += 1;
+            continue;
+        };
+        entered = true;
+        for entry in entries {
+            match entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))) {
+                Ok((path, kind)) if kind.is_dir() => stack.push(path),
+                Ok((path, kind)) if kind.is_file() => paths.push(path),
+                Ok(_) => (),
+                Err(_) => unreadable += 1,
+            }
+            budget -= 1;
+            if budget == 0 {
+                return None;
+            }
+        }
+    }
+    Some((paths, unreadable))
+}
+
 #[cfg(feature = "file-tools")]
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<(), CommandError> {
@@ -365,26 +398,8 @@ pub async fn pick_folder(app: AppHandle) -> Result<(), CommandError> {
         return Ok(());
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let mut stack = vec![folder.path().to_owned()];
-        let mut paths = Vec::new();
-        let mut budget = 10000;
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(dir).map_err(|_| IO_ERROR)? {
-                let entry = entry.map_err(|_| IO_ERROR)?;
-                let kind = entry.file_type().map_err(|_| IO_ERROR)?;
-                if kind.is_dir() {
-                    stack.push(entry.path());
-                }
-                if kind.is_file() {
-                    paths.push(entry.path());
-                }
-                budget -= 1;
-                if budget == 0 {
-                    return Err(IO_ERROR);
-                }
-            }
-        }
-        select(&app, paths);
+        let (paths, unreadable) = walk(folder.path().to_owned(), 10000).ok_or(IO_ERROR)?;
+        select(&app, paths, unreadable);
         Ok(())
     })
     .await
@@ -441,6 +456,33 @@ pub async fn records(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "file-tools")]
+    #[test]
+    fn folder_walk_is_recursive_bounded_and_survives_protected_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("a/b");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("one.txt"), "1").unwrap();
+        std::fs::write(dir.path().join("two.txt"), "2").unwrap();
+        let (paths, unreadable) = walk(dir.path().to_owned(), 100).unwrap();
+        assert_eq!((paths.len(), unreadable), (2, 0));
+        assert!(walk(dir.path().to_owned(), 4).is_none());
+        assert!(walk(dir.path().join("missing"), 100).is_none());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = dir.path().join("a");
+            std::fs::set_permissions(&locked, PermissionsExt::from_mode(0o000)).unwrap();
+            // Root ignores directory permissions.
+            let blocked = std::fs::read_dir(&locked).is_err();
+            let result = walk(dir.path().to_owned(), 100).unwrap();
+            std::fs::set_permissions(&locked, PermissionsExt::from_mode(0o755)).unwrap();
+            assert_eq!(
+                (result.0.len(), result.1),
+                if blocked { (1, 1) } else { (2, 0) }
+            );
+        }
+    }
     #[cfg(feature = "sqlite")]
     #[test]
     fn history_keeps_last_fifty_summaries() {

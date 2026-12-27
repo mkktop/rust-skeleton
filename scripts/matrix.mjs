@@ -37,7 +37,8 @@ for (const preset of selected ? [selected] : presets) {
     const assets = readdirSync(join(cwd,'frontend/dist/assets'))
     if (preset === 'none') assert.ok(!assets.some(f => /^(Logs|FileTasks|ServicesPanel|Connection|Storage|Center|Companion)-/.test(f)),assets.join(' '))
     if (preset !== 'none') assert.ok(readFileSync(join(cwd,'src-tauri/src/lib.rs'),'utf8').includes('summarize_downloads'))
-    run('cargo','check','--locked','--workspace','--all-targets',...(env.CHECK_TARGET ? ['--target',env.CHECK_TARGET] : []))
+    // Same lint as the generated project's own CI. Unused code depends on the selected modules.
+    run('cargo','clippy','--locked','--workspace','--all-targets',...(env.CHECK_TARGET ? ['--target',env.CHECK_TARGET] : []),'--','-D','warnings')
     if (preset !== 'none') run('cargo','test','-p','app-core','--all-features','--locked')
     if (process.platform === 'win32' && preset === 'all' && process.env.GITHUB_ACTIONS === 'true') {
       // Ephemeral key and isolated artifact directory. No uploads or repository secrets.

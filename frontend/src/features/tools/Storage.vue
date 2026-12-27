@@ -5,7 +5,7 @@ import { toast } from '../../shared/ui/toast'
 import { t, tr } from '../../shared/i18n'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
 import UiDataTable from '../../shared/ui/UiDataTable.vue'
-import { preview } from '../../shared/desktop'
+import { errorMessage, preview } from '../../shared/desktop'
 import { localCache } from './cache'
 import config from '../../../../src-tauri/tauri.conf.json'
 
@@ -34,7 +34,7 @@ async function run(action: 'list'|'save'|'delete'|'clear') {
         : localCache(localStorage, config.identifier)(action, id, value.value, ttl.value)
       if (action === 'clear' || (action !== 'list' && id === key.value)) reset()
     }
-  } catch { toast(t('操作失败，请检查配置和设备。'), true) }
+  } catch (cause) { toast(props.db ? errorMessage(cause) : t('操作失败，请检查配置和设备。'), true) }
   finally { busy.value = false }
 }
 onMounted(() => { if (!props.db || !preview) void run('list') })
