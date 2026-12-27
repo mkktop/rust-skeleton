@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 export const windows = 'windows-x86_64'
 const builds = [
   { id:windows, runner:'windows-latest', file:'windows-x86_64-setup.exe' },
-  { id:'darwin-aarch64', runner:'macos-15', file:'darwin-aarch64.app.tar.gz', dmg:'darwin-aarch64.dmg', arch:'aarch64' },
+  { id:'darwin-aarch64', runner:'macos-latest', file:'darwin-aarch64.app.tar.gz', dmg:'darwin-aarch64.dmg', arch:'aarch64' },
   { id:'darwin-x86_64', runner:'macos-15-intel', file:'darwin-x86_64.app.tar.gz', dmg:'darwin-x86_64.dmg', arch:'x64' },
 ]
 

@@ -95,7 +95,7 @@ pub async fn check_service(
     if authenticated {
         #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
         {
-            let token = super::credentials::token(&_app)?.ok_or(unavailable)?;
+            let token = super::credentials::token(_app).await?.ok_or(unavailable)?;
             return get_json::<serde_json::Value>(url, Some(&token))
                 .await
                 .map(|_| ());

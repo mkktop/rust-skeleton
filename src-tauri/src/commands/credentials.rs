@@ -7,8 +7,17 @@ const UNAVAILABLE: CommandError = CommandError {
     message: "无法访问系统凭据存储。",
 };
 
-fn entry(app: &tauri::AppHandle) -> Result<Entry, CommandError> {
-    Entry::new(&app.config().identifier, "api-token").map_err(|_| UNAVAILABLE)
+// Keychain may wait for the user's permission. Keep that work off the async runtime.
+async fn with_entry<T: Send + 'static>(
+    app: tauri::AppHandle,
+    operation: impl FnOnce(&Entry) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = Entry::new(&app.config().identifier, "api-token").map_err(|_| UNAVAILABLE)?;
+        operation(&entry)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
 }
 
 fn read(entry: &Entry) -> Result<Option<Zeroizing<String>>, CommandError> {
@@ -37,24 +46,24 @@ fn remove(entry: &Entry) -> Result<(), CommandError> {
 }
 
 // This never returns stored credentials to the WebView.
-pub fn token(app: &tauri::AppHandle) -> Result<Option<Zeroizing<String>>, CommandError> {
-    read(&entry(app)?)
+pub async fn token(app: tauri::AppHandle) -> Result<Option<Zeroizing<String>>, CommandError> {
+    with_entry(app, read).await
 }
 
 #[tauri::command]
 pub async fn credential_status(app: tauri::AppHandle) -> Result<bool, CommandError> {
-    Ok(token(&app)?.is_some())
+    Ok(token(app).await?.is_some())
 }
 
 #[tauri::command]
 pub async fn store_credential(app: tauri::AppHandle, input: String) -> Result<(), CommandError> {
     let secret = Zeroizing::new(input);
-    save(&entry(&app)?, secret)
+    with_entry(app, move |entry| save(entry, secret)).await
 }
 
 #[tauri::command]
 pub async fn delete_credential(app: tauri::AppHandle) -> Result<(), CommandError> {
-    remove(&entry(&app)?)
+    with_entry(app, remove).await
 }
 
 #[cfg(test)]

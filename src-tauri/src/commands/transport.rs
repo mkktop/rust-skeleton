@@ -1,5 +1,7 @@
 // Only Rust selects endpoints. Do not expose an arbitrary URL or headers through IPC.
-use reqwest::{Client, RequestBuilder, Response};
+use reqwest::Client;
+#[cfg(feature = "http-client")]
+use reqwest::{RequestBuilder, Response};
 use std::time::{Duration, Instant};
 
 pub fn client() -> reqwest::Result<Client> {
@@ -21,6 +23,7 @@ pub fn client() -> reqwest::Result<Client> {
 }
 
 // Only retry cloneable, idempotent GET requests. A response body is never replayed.
+#[cfg(feature = "http-client")]
 pub async fn get(request: RequestBuilder) -> reqwest::Result<Response> {
     for delay in [250, 750] {
         let Some(attempt) = request.try_clone() else {

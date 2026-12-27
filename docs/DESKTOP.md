@@ -15,7 +15,7 @@
 | sqlite | 自动启用 tasks。应用本地数据目录的 tasks.sqlite3 只保留最近 50 次成功统计的时间、字节数和行数 |
 | log-viewer | 查看最近日志文件末尾最多 64 KiB 和 200 行，可筛选与刷新 |
 | settings-transfer | 通过系统文件对话框导入、导出当前应用的 JSON 偏好 |
-| credentials | 保存、替换或移除 Windows 凭据管理器中的 API 令牌 |
+| credentials | 保存、替换或移除 Windows 凭据管理器或 macOS 钥匙串中的 API 令牌 |
 | http-client | 使用构建时指定的 HTTPS 地址测试 JSON 服务连接 |
 
 语言切换、凭据、HTTP、偏好备份和 SQLite 升级详见[业务基础设施](SERVICES.md)。

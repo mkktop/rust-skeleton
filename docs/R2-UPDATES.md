@@ -1,6 +1,6 @@
-# 用 Cloudflare R2 分发 Windows 更新
+# 用 Cloudflare R2 分发桌面更新
 
-当前流程覆盖 Windows x64 和 NSIS。使用 [Tauri 官方更新器](https://v2.tauri.app/plugin/updater/) 和 R2 静态清单。桌面端仅通过 HTTPS 读取公开文件，无需部署版本查询服务。对需要登录才能下载的应用，应另行设计授权下载流程。
+支持 Windows x64 和 macOS 双架构。下文命令使用 PowerShell，macOS 签名与多平台汇总见[发布指南](RELEASE.md)。使用 [Tauri 官方更新器](https://v2.tauri.app/plugin/updater/) 和 R2 静态清单。桌面端仅通过 HTTPS 读取公开文件，无需部署版本查询服务。对需要登录才能下载的应用，应另行设计授权下载流程。
 
 ## 1. 准备应用专属的发布位置
 
@@ -16,7 +16,12 @@ my-tool/
 ├─ latest.json
 └─ releases/
    ├─ 0.1.0/windows-x86_64-setup.exe
-   └─ 0.1.1/windows-x86_64-setup.exe
+   └─ 0.1.1/
+      ├─ windows-x86_64-setup.exe
+      ├─ darwin-aarch64.app.tar.gz
+      ├─ darwin-aarch64.dmg
+      ├─ darwin-x86_64.app.tar.gz
+      └─ darwin-x86_64.dmg
 ```
 
 ## 2. 首次生成签名密钥
@@ -31,7 +36,7 @@ New-Item -ItemType Directory -Force -Path "$HOME/.tauri"
 npm run tauri -- signer generate -w "$HOME/.tauri/my-tool.key"
 ```
 
-不要将私钥、口令或 R2 写入凭据提交到仓库、上传到桶、设置为 VITE_ 前缀变量或放进聊天。Tauri 更新签名用于验证安装包，与 Windows Authenticode 代码签名各自独立。
+不要将私钥、口令或 R2 写入凭据提交到仓库、上传到桶、设置为 VITE_ 前缀变量或放进聊天。Tauri 更新签名用于验证安装包，与 Windows Authenticode、Apple Developer ID 代码签名各自独立。
 
 ## 3. 构建和验证
 
@@ -77,5 +82,5 @@ try {
 
 - 首次把签名构建的安装包分发给用户。此前通过普通构建安装的客户端没有更新地址，需要手动安装一次正式版。
 - 在测试机安装旧版，发布更高版本，在「设置 → 更新与诊断 → 应用更新」检查版本和更新说明。可开启启动检查，默认关闭。
-- 点击下载，等待进度和签名验证通过，保存草稿后点击「退出并安装」。Windows 会关闭当前进程并启动安装程序。重启后检查版本、原有偏好和再次检查的结果。
+- 点击下载，等待进度和签名验证通过，保存草稿后点击「退出并安装」。Windows 会关闭当前进程并启动安装程序。macOS 会替换已安装的应用并重新启动。重启后检查版本、原有偏好和再次检查的结果。
 - 若没有看到更新，核对公网清单缓存、项目路径、版本和目标平台。签名错误时检查密钥与实际上传的包，保留签名及版本校验。

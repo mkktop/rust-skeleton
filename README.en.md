@@ -5,11 +5,12 @@
 <h1 align="center">Rust Skeleton</h1>
 
 <p align="center">
-  <strong>Build a Windows desktop app with Tauri, Vue and Rust.</strong>
+  <strong>Build Windows and macOS desktop apps with Tauri, Vue and Rust.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/mkktop/rust-skeleton/actions/workflows/windows.yml"><img src="https://github.com/mkktop/rust-skeleton/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows CI"></a>
+  <a href="https://github.com/mkktop/rust-skeleton/actions/workflows/macos.yml"><img src="https://github.com/mkktop/rust-skeleton/actions/workflows/macos.yml/badge.svg?branch=main" alt="macOS CI"></a>
   <a href="src-tauri/Cargo.toml"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
   <a href="frontend/package.json"><img src="https://img.shields.io/badge/Vue-3-42B883?logo=vuedotjs&amp;logoColor=white" alt="Vue 3"></a>
   <a href="frontend/tsconfig.json"><img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&amp;logoColor=white" alt="TypeScript 5"></a>
@@ -32,13 +33,15 @@
 
 All rights reserved. Public visibility does not grant permission to reuse or distribute this code. See [LICENSE](LICENSE).
 
-Generate a standalone **Windows x64** app from a desktop wizard or the command line. Choose from 20 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
+Generate a standalone app for **Windows x64 or macOS (Apple Silicon and Intel)** from a desktop wizard or the command line. Choose from 20 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
 
 <p align="center">
   <a href="docs/images/wizard-en.png"><img src="docs/images/wizard-en.png" width="760" alt="New project wizard showing icon and accent controls alongside a live preview of the Batch Tools splash screen"></a>
 </p>
 
 ## Quick start
+
+On macOS, install the Xcode command line tools, Git, Node.js 22.12+ with npm and stable Rust. Production Mac builds also require Xcode, a Developer ID Application certificate and notarization credentials.
 
 On Windows, install Git, Node.js 22.12+ with npm, Rust stable MSVC, Visual Studio C++ Build Tools and WebView2. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for setup instructions.
 
@@ -104,6 +107,7 @@ The CLI installs dependencies, builds the frontend and checks the Rust workspace
 | `--tagline` · `--no-splash` | Set the splash tagline or disable the splash screen |
 | `--modules` | Pass a comma-separated list, `all` or `none` to replace the default selection |
 | `--github-repo` · `--r2-url` · `--static-url` | Public GitHub repository, R2 URL and custom HTTPS directory. Multiple sources are supported |
+| `--platform` | `windows`, `macos` or `both`. Defaults to the host OS. macOS includes both architectures. |
 | `--primary` · `--keygen` | Choose a primary source and optionally generate a dedicated signing key pair |
 | `--git` · `--skip-check` | Initialize a local Git repository or skip dependency installation and build checks |
 
@@ -144,7 +148,7 @@ Pass `--modules` to choose a custom set. To change it later, edit the `default` 
 | Task results | `notifications` · `sqlite` | Notify on completion and store the last 50 successful results locally |
 | Troubleshooting | `log-viewer` | Filter by level and keyword, then copy an entry or all matches |
 | Settings backup | `settings-transfer` | Import and export preferences as JSON using native file dialogs |
-| Service access | `http-client` · `credentials` | Test HTTPS connectivity and store access tokens in Windows Credential Manager |
+| Service access | `http-client` · `credentials` | Test HTTPS connectivity and store access tokens in Windows Credential Manager or macOS Keychain |
 
 See the [services guide](docs/SERVICES.md) for endpoint configuration, credentials, preferences backups and database migrations.
 
@@ -196,7 +200,7 @@ Run these commands in the generated project root. **For a local installer, run `
 
 | Goal | Command | Output |
 | --- | --- | --- |
-| Local installation | `npm run build` | NSIS installer in `target/release/bundle/nsis/` |
+| Local installation | `npm run build` | Windows NSIS or macOS .app and .dmg in `target/release/bundle/` |
 | Preview | `npm run release:plan` | Application, version and release notes. No keys required |
 | Signed package | `npm run release` | Check, build and verify the current version in `target/updates/<version>/` |
 | Verify again | `npm run release:verify` | Check the installer signature, version and local download with the public key |
@@ -204,7 +208,7 @@ Run these commands in the generated project root. **For a local installer, run `
 | Static export | `npm run release:publish -- --provider custom` | Export a directory for deployment on your own server |
 | Publish to R2 | `npm run release:publish -- --provider r2` | Upload the verified installer and check it through the public URL before promoting the manifest |
 
-For in-app updates, [configure public sources and a per-app signing key](docs/RELEASE.md) before distributing its first signed installer. Users of standard builds need to install that signed version manually once. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode.
+For in-app updates, [configure public sources and a per-app signing key](docs/RELEASE.md) before distributing its first signed installer. Users of standard builds need to install that signed version manually once. **Keep private keys and R2 write credentials on the release machine or in CI secrets.** The Tauri updater signature is separate from Windows Authenticode and Apple Developer ID signing. Gather all configured architectures before publishing a shared manifest.
 
 Before rollout, test an upgrade between two versions and confirm that preferences survive. These commands preview a patch bump, update the version and [changelog](CHANGELOG.md), then build a signed package locally. Upload separately with `npm run release:publish`.
 
@@ -213,7 +217,7 @@ npm run release:plan -- patch --notes "Fix progress when retrying a task"
 npm run release -- patch --notes "Fix progress when retrying a task"
 ```
 
-[Windows CI](.github/workflows/windows.yml) checks branches and pull requests. The [signing workflow](.github/workflows/release.yml) validates `vX.Y.Z` and `vX.Y.Z-beta.N` tags and archives the signed package by default. See the [release guide](docs/RELEASE.md) for opt-in uploads, retries and upgrade testing.
+[Windows CI](.github/workflows/windows.yml) and [macOS CI](.github/workflows/macos.yml) check branches and pull requests. The [signing workflow](.github/workflows/release.yml) validates `vX.Y.Z` and `vX.Y.Z-beta.N` tags and archives the signed package by default. See the [release guide](docs/RELEASE.md) for opt-in uploads, retries and upgrade testing.
 
 ## Contributing
 
@@ -230,4 +234,4 @@ npm run build:web
 
 After UI changes, run `npm ci --prefix tests/ui` and `npm test --prefix tests/ui` on Windows with Microsoft Edge installed. Windows CI runs the same suite in the template repository. The tests use the frontend build and mock desktop commands to cover both themes, three window sizes, pagination, menus, settings, safe mode and error reporting.
 
-When [reporting an issue](https://github.com/mkktop/rust-skeleton/issues), include the Windows version, enabled modules, steps to reproduce and sanitized error output. The signed release pipeline targets Windows x64. Packaging and updates on macOS and Linux remain unverified.
+When [reporting an issue](https://github.com/mkktop/rust-skeleton/issues), include the OS version and architecture, enabled modules, steps to reproduce and sanitized error output. Linux packaging and updates remain unverified.
