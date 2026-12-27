@@ -2,7 +2,8 @@
   "recommended": [
     "single-instance",
     "window-state",
-    "log-viewer"
+    "log-viewer",
+    "settings"
   ],
   "features": [
     [
@@ -104,6 +105,26 @@
       "file-tools",
       "批量文件工具",
       "Batch files"
+    ],
+    [
+      "settings",
+      "设置持久化",
+      "Persistent settings"
+    ],
+    [
+      "logging",
+      "文件日志",
+      "File logging"
+    ],
+    [
+      "diagnostics",
+      "诊断与安全模式",
+      "Diagnostics and recovery"
+    ],
+    [
+      "updater",
+      "在线更新",
+      "Online updates"
     ]
   ]
 }

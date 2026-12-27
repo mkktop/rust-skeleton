@@ -5,7 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["tray", "single-instance", "autostart", "shortcut", "window-state", "drop-files", "tasks", "notifications", "sqlite", "log-viewer", "http-client", "credentials", "settings-transfer", "downloads", "serial", "websocket", "cache", "multi-window", "onboarding", "file-tools"]
+default = ["tray", "single-instance", "autostart", "shortcut", "window-state", "drop-files", "tasks", "notifications", "sqlite", "log-viewer", "http-client", "credentials", "settings-transfer", "downloads", "serial", "websocket", "cache", "multi-window", "onboarding", "file-tools", "updater", "settings", "logging", "diagnostics"]
+updater = ["dep:tauri-plugin-updater", "dep:reqwest", "dep:rustls", "dep:tokio", "dep:tempfile", "dep:semver"]
+settings = ["dep:tempfile"]
+logging = ["dep:tracing-appender", "dep:tracing-subscriber"]
+diagnostics = ["dep:dirs", "dep:tempfile"]
 tray = ["tauri/tray-icon"]
 single-instance = ["dep:tauri-plugin-single-instance"]
 autostart = ["dep:tauri-plugin-autostart"]
@@ -15,38 +19,38 @@ drop-files = []
 tasks = ["drop-files", "app-core/file-scan"]
 notifications = ["dep:tauri-plugin-notification"]
 sqlite = ["tasks", "dep:rusqlite"]
-log-viewer = []
-http-client = ["reqwest/json", "reqwest/rustls-no-provider"]
+log-viewer = ["logging"]
+http-client = ["dep:reqwest", "dep:tokio", "dep:rustls", "reqwest/json", "reqwest/rustls-no-provider"]
 credentials = ["dep:keyring", "dep:zeroize"]
-settings-transfer = []
-downloads = ["http-client", "app-core/download"]
+settings-transfer = ["settings"]
+downloads = ["http-client", "app-core/download", "dep:tempfile"]
 serial = ["dep:serialport"]
-websocket = ["dep:tokio-tungstenite", "dep:futures-util"]
+websocket = ["dep:rustls", "dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
 cache = []
 multi-window = []
 onboarding = []
-file-tools = ["drop-files"]
+file-tools = ["drop-files", "dep:tempfile"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 app-core = { path = "../crates/app-core" }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
+tokio = { optional = true, version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
 futures-util = { version = "0.3", optional = true }
 serialport = { version = "4", default-features = false, optional = true }
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
-tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
-reqwest = { version = "0.13", default-features = false }
+tauri-plugin-updater = { optional = true, version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+reqwest = { optional = true, version = "0.13", default-features = false }
 serde_json = "1"
-semver = "1"
-tempfile = "3"
+semver = { optional = true, version = "1" }
+tempfile = { optional = true, version = "3" }
 tracing = "0.1"
-tracing-appender = "0.2"
-tracing-subscriber = "0.3"
+tracing-appender = { optional = true, version = "0.2" }
+tracing-subscriber = { optional = true, version = "0.3" }
 tauri-plugin-single-instance = { version = "2", optional = true }
 tauri-plugin-autostart = { version = "2", optional = true }
 tauri-plugin-global-shortcut = { version = "2", optional = true }
@@ -54,8 +58,8 @@ tauri-plugin-window-state = { version = "2", optional = true }
 tauri-plugin-notification = { version = "2", optional = true }
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 rfd = "0.17"
-dirs = "7"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+dirs = { optional = true, version = "7" }
+rustls = { optional = true, version = "0.23", default-features = false, features = ["ring", "std"] }
 
 zeroize = { version = "1.8", optional = true }
 
@@ -67,3 +71,4 @@ keyring = { version = "3.6.3", default-features = false, features = ["windows-na
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+tempfile = "3"

@@ -92,13 +92,25 @@ pub fn setup(_app: &AppHandle) {
 
 #[cfg(any(feature = "shortcut", feature = "tray", feature = "notifications"))]
 pub fn preferences(app: &AppHandle) -> crate::platform::settings::Preferences {
-    use crate::platform::{LocalData, settings};
-    if let Some(path) = app.state::<LocalData>().settings_file.as_ref()
-        && let Ok(settings::ReadResult::Ready(p)) = settings::read(path)
+    use crate::platform::LocalData;
+    #[cfg(feature = "settings")]
+    use crate::platform::settings;
+    #[cfg(not(feature = "settings"))]
     {
-        return p;
+        *app.state::<LocalData>()
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
-    settings::Preferences::default()
+    #[cfg(feature = "settings")]
+    {
+        if let Some(path) = app.state::<LocalData>().settings_file.as_ref()
+            && let Ok(settings::ReadResult::Ready(p)) = settings::read(path)
+        {
+            return p;
+        }
+        settings::Preferences::default()
+    }
 }
 
 #[cfg(feature = "tray")]

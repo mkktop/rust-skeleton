@@ -6,6 +6,7 @@ mod creator;
 mod desktop;
 #[cfg(feature = "drop-files")]
 mod files;
+#[cfg(feature = "diagnostics")]
 mod health;
 mod platform;
 
@@ -13,18 +14,29 @@ use tauri::Manager;
 
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(feature = "diagnostics")]
     let health = health::Health::begin(&context.config().identifier);
+    #[cfg(not(feature = "diagnostics"))]
+    let safe = false;
+    #[cfg(feature = "diagnostics")]
     let safe = health.safe_mode();
-    let builder = desktop::plugins(tauri::Builder::default(), safe).manage(health);
-    let builder = if safe {
-        builder.invoke_handler(tauri::generate_handler![
-            health::startup_info,
-            health::ui_ready,
-            health::report_fault,
-            health::export_diagnostics,
-            health::close_recovery,
-        ])
-    } else {
+    let builder = desktop::plugins(tauri::Builder::default(), safe);
+    #[cfg(feature = "diagnostics")]
+    let builder = builder.manage(health);
+    #[cfg(feature = "diagnostics")]
+    if safe {
+        return run_app(
+            builder.invoke_handler(tauri::generate_handler![
+                health::startup_info,
+                health::ui_ready,
+                health::report_fault,
+                health::export_diagnostics,
+                health::close_recovery,
+            ]),
+            context,
+        );
+    }
+    let builder = {
         // creator:start
         #[cfg(debug_assertions)]
         let builder = builder.manage(creator::Creator::default());
@@ -32,6 +44,7 @@ pub fn run() {
         builder
             .setup(|app| {
                 app.manage(platform::LocalData::init(app.handle()));
+                #[cfg(feature = "updater")]
                 app.manage(commands::updates::UpdateService::init(app.handle())?);
                 desktop::setup(app.handle());
                 #[cfg(feature = "multi-window")]
@@ -50,9 +63,13 @@ pub fn run() {
                 Ok(())
             })
             .invoke_handler(tauri::generate_handler![
+                #[cfg(feature = "diagnostics")]
                 health::startup_info,
+                #[cfg(feature = "diagnostics")]
                 health::ui_ready,
+                #[cfg(feature = "diagnostics")]
                 health::report_fault,
+                #[cfg(feature = "diagnostics")]
                 health::export_diagnostics,
                 // creator:start
                 #[cfg(debug_assertions)]
@@ -106,9 +123,13 @@ pub fn run() {
                 files::recent_results,
                 #[cfg(feature = "sqlite")]
                 files::records,
+                #[cfg(feature = "updater")]
                 commands::updates::check_update,
+                #[cfg(feature = "updater")]
                 commands::updates::download_update,
+                #[cfg(feature = "updater")]
                 commands::updates::cancel_update,
+                #[cfg(feature = "updater")]
                 commands::updates::install_update,
                 #[cfg(feature = "downloads")]
                 commands::downloads::download_sources,
@@ -134,20 +155,25 @@ pub fn run() {
                 // example:end
             ])
     };
+    run_app(builder, context);
+}
+
+fn run_app(builder: tauri::Builder<tauri::Wry>, context: tauri::Context<tauri::Wry>) {
     builder
         .build(context)
         .expect("failed to build the desktop application")
-        .run(|handle, event| {
+        .run(|_handle, _event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen {
                 has_visible_windows,
                 ..
-            } = event
+            } = _event
             {
-                desktop::reopen(handle, has_visible_windows);
+                desktop::reopen(_handle, has_visible_windows);
             }
-            if let tauri::RunEvent::Exit = event {
-                handle.state::<health::Health>().finish();
+            #[cfg(feature = "diagnostics")]
+            if let tauri::RunEvent::Exit = _event {
+                _handle.state::<health::Health>().finish();
             }
         });
 }

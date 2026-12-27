@@ -13,7 +13,7 @@ function report(kind: Fault) {
   // Never send error messages, rejection reasons or stack traces through IPC.
   if (reported.has(kind)) return
   reported.add(kind)
-  if (!preview) void invoke('report_fault', { kind }).catch(() => {})
+  if (__DIAGNOSTICS__ && !preview) void invoke('report_fault', { kind }).catch(() => {})
   toast(t('界面发生异常，可在设置中导出诊断报告。'), true)
 }
 
@@ -38,11 +38,11 @@ function mount(view: Component, props = {}, install?: typeof import('./app/insta
   }
   install?.(app)
   app.mount('#app')
-  if (!preview && !failed) requestAnimationFrame(() => { void invoke('ui_ready').catch(() => {}) })
+  if (__DIAGNOSTICS__ && !preview && !failed) requestAnimationFrame(() => { void invoke('ui_ready').catch(() => {}) })
 }
 
 async function loadView() {
-  const startup = preview ? undefined : await invoke<Startup>('startup_info')
+  const startup = !__DIAGNOSTICS__ || preview ? undefined : await invoke<Startup>('startup_info')
   if (startup?.safeMode) return { view: Recovery, props: { interrupted: startup.interrupted } }
   const { install } = await import('./app/install')
   if (__MULTI_WINDOW__ && !preview && (await import('@tauri-apps/api/webviewWindow')).getCurrentWebviewWindow().label === 'companion') {

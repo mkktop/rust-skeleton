@@ -33,8 +33,9 @@ import { dependencies } from '../../app/modules'
 const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
 const initial = () => ({
+  mode: 'selected' as 'minimal' | 'selected' | 'full',
   platform: macOS ? 'macos' : 'windows',
-  name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
+  name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: resolveModules(basic, dependencies),
   display: { ...display }, example: false, git: false, url: '', github: '', customUrl: '', primary: '', keygen: false, splash: true, tagline: '',
 })
 const form = reactive(initial())
@@ -73,6 +74,7 @@ const sources = computed(() => [
   ['github','GitHub Releases',form.github], ['r2','Cloudflare R2',form.url], ['custom',tr('自定义 HTTPS','Custom HTTPS'),form.customUrl],
 ].filter(row => row[2]))
 watch(sources, items => {
+  if (items.length && !form.modules.includes('updater')) changeFeature('updater', true)
   if (!items.length) form.keygen = false
   if (!items.some(([key]) => key === form.primary)) form.primary = items[0]?.[0] ?? ''
 })
@@ -85,7 +87,7 @@ const categories = computed(() => [
   [tr('窗口与系统','Window and system'), ['single-instance','window-state','tray','autostart','shortcut','notifications','multi-window','onboarding']],
   [tr('文件与任务','Files and tasks'), ['drop-files','file-tools','tasks','downloads']],
   [tr('网络与设备','Network and devices'), ['http-client','credentials','serial','websocket']],
-  [tr('数据与诊断','Data and diagnostics'), ['cache','sqlite','settings-transfer','log-viewer']],
+  [tr('数据与诊断','Data and diagnostics'), ['cache','sqlite','settings','settings-transfer','logging','log-viewer','diagnostics','updater']],
 ] as const)
 const groups = computed(() => categories.value.map(([title, ids]) => ({
   title, choices:features.filter(row => ids.some(k => k === row[0]) &&
@@ -104,12 +106,27 @@ const homes = computed(() => [
 ])
 const homeTitle = computed(() => homes.value.find(([key]) => key === form.display.home)?.[1] ?? homes.value[0][1])
 watch(homes, choices => { if (!choices.some(([key]) => key === form.display.home)) form.display.home = 'auto' })
+function setMode(mode: typeof form.mode) {
+  form.mode = mode
+  if (mode === 'minimal') {
+    Object.assign(form, { example:false, url:'', github:'', customUrl:'', primary:'', keygen:false })
+    clearSecret()
+    apply([])
+  }
+}
 function apply(keys: readonly string[], home = 'auto') {
+  if (keys.length && form.mode === 'minimal') form.mode = 'selected'
+  if (!keys.includes('updater') && sources.value.length) changeFeature('updater', false)
   form.modules = resolveModules([...keys], dependencies)
   form.display.home = home
   search.value = ''
 }
 function changeFeature(key: string, checked: boolean) {
+  if (checked && form.mode === 'minimal') form.mode = 'selected'
+  if (key === 'updater' && !checked) {
+    Object.assign(form, { url:'', github:'', customUrl:'', primary:'', keygen:false })
+    clearSecret()
+  }
   form.modules = resolveModules(checked ? [...form.modules,key] : form.modules, dependencies, checked ? undefined : key)
 }
 function requires(key: string) {
@@ -125,6 +142,7 @@ function remember(save: boolean) {
     else {
       const values = preset.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'))
       Object.assign(form, values)
+      setMode(values.mode ?? 'selected')
       apply(values.modules,values.display.home)
     }
     toast(save ? tr('预设已保存到本机','Preset saved locally') : tr('已应用预设','Preset applied'))
@@ -342,10 +360,20 @@ function reset() {
             </div>
           </template>
           <template v-else-if="step === 2">
+            <div>
+              <label>{{ tr('生成模式','Project mode') }}
+                <select :value="form.mode" @change="setMode(($event.target as HTMLSelectElement).value as typeof form.mode)">
+                  <option value="minimal">{{ tr('极简 · 仅窗口','Minimal · window only') }}</option>
+                  <option value="selected">{{ tr('按需 · 仅保留所选模块','Selected modules only') }}</option>
+                  <option value="full">{{ tr('完整 · 保留全部源码','Full source') }}</option>
+                </select>
+              </label>
+            </div>
+            <p v-if="form.mode === 'minimal'">{{ tr('只保留一个 Vue 页面和原生窗口。选择模块后会切换为按需模式。','One Vue page and a native window. Adding a module switches to selected mode.') }}</p>
             <div class="row presets">
               <h2>{{ tr('桌面模块', 'Desktop modules') }} · {{ form.modules.length }}/{{ all.length }}</h2>
               <button v-for="[label, keys] in [[tr('精简','Minimal'), []], [tr('推荐','Recommended'), basic], [tr('全部','All'), all]] as const"
-                :key="label" class="outline" type="button" @click="apply(keys)">{{ label }}</button>
+                :key="label" class="outline" type="button" @click="keys.length ? apply(keys) : setMode('minimal')">{{ label }}</button>
             </div>
             <div class="row presets">
               <button v-for="[label,keys,home] in scenarios" :key="label" type="button" class="outline" @click="apply(keys,home)">{{ label }}</button>
@@ -370,12 +398,12 @@ function reset() {
                 </label>
               </div>
             </section>
-            <label class="check"><input type="checkbox" v-model="form.example">{{ tr('保留文本统计示例', 'Include the text analysis example') }}</label>
+            <label class="check"><input type="checkbox" v-model="form.example" :disabled="form.mode === 'minimal'">{{ tr('保留文本统计示例', 'Include the text analysis example') }}</label>
           </template>
           <template v-else>
             <div class="summary">
               <h2 class="row"><img :src="logo" alt="" width="28" height="28">{{ product }} · v{{ form.version }}</h2>
-              <p>{{ identifier }} · {{ form.modules.length }} {{ tr('个可选模块', 'modules') }}</p>
+              <p>{{ identifier }} · {{ form.mode }} · {{ form.modules.length }} {{ tr('个可选模块', 'modules') }}</p>
               <p v-if="folder">{{ target }}</p>
             </div>
             <UiSplitPane>
@@ -392,6 +420,7 @@ function reset() {
               <p v-else>{{ tr('环境检查仅在桌面端可用。','Environment checks require the desktop app.') }}</p></template>
             </UiSplitPane>
             <label class="check"><input type="checkbox" v-model="form.git">{{ tr('初始化 Git 仓库', 'Initialize a Git repository') }}</label>
+            <template v-if="form.mode !== 'minimal'">
             <h2>{{ tr('在线更新（选填）','Online updates (optional)') }}</h2>
             <p>{{ tr('留空可跳过。填写多个公开来源时，请为各来源发布同一份签名安装包。','Leave blank to skip. Publish the same signed installer to every configured source.') }}</p>
             <label>{{ tr('GitHub Releases 公开仓库','Public GitHub Releases repository') }}<input v-model.trim="form.github" placeholder="owner/repo" spellcheck="false"></label>
@@ -405,6 +434,7 @@ function reset() {
               <label>{{ tr('签名口令', 'Key password') }}<input v-model="password" type="password" autocomplete="new-password"></label>
               <label>{{ tr('确认口令', 'Confirm password') }}<input v-model="confirm" type="password" autocomplete="new-password"></label>
             </div>
+            </template>
             <p>{{ tr('仅生成本地源码。私钥保存在用户目录的 .tauri 中，生成过程不会上传文件。', 'Creates local source files only. Keys stay in your home .tauri directory. No uploads.') }}</p>
           </template>
         </fieldset>

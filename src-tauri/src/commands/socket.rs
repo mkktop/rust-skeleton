@@ -48,7 +48,7 @@ pub fn socket_send(text: Option<String>) -> Result<(), CommandError> {
 #[tauri::command]
 pub fn socket_connect(events: Channel<(String, String)>) -> Result<(), CommandError> {
     let url = endpoint().ok_or(ERROR)?;
-    let _ = super::transport::client().map_err(|_| ERROR)?;
+    super::transport::init_tls();
     let (tx, mut rx) = mpsc::channel::<String>(16);
     *SOCKET.lock().map_err(|_| ERROR)? = Some(tx);
     tauri::async_runtime::spawn(async move {

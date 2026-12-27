@@ -13,11 +13,12 @@ function type(value) {
 const files = {
   'platform/settings': ['Theme', 'Locale', 'Preferences'],
   'commands/settings': ['SettingsInfo'], desktop: ['DesktopInfo'],
-  'commands/updates': ['Release', 'Progress'], files: ['Status', 'Item'],
+  'commands/updates': ['Release'], 'commands/progress': ['Progress'], files: ['Status', 'Item'],
   health: ['Startup'],
 }
 if (existsSync('src-tauri/src/commands/text_stats.rs')) files['commands/text_stats'] = ['TextReport']
 for (const [file, names] of Object.entries(files)) {
+  if (['commands/updates', 'commands/progress', 'files', 'health'].includes(file) && !existsSync('src-tauri/src/' + file + '.rs')) continue
   const code = readFileSync('src-tauri/src/' + file + '.rs', 'utf8')
   const tree = parser.parse(code)
   const text = node => code.slice(node.from, node.to)

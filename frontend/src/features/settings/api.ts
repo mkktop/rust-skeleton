@@ -11,7 +11,7 @@ const previewKey = config.identifier + '.preview.v1'
 export async function loadSettings(): Promise<SettingsInfo> {
   if (!preview) return call<SettingsInfo>('load_settings', {})
 
-  const stored = localStorage.getItem(previewKey)
+  const stored = __SETTINGS__ && localStorage.getItem(previewKey)
   let preferences = defaults
   let damaged = false
   if (stored) {
@@ -29,5 +29,5 @@ export async function loadSettings(): Promise<SettingsInfo> {
 
 export async function saveSettings(input: Preferences): Promise<void> {
   if (!preview) return call<void>('save_settings', input)
-  localStorage.setItem(previewKey, JSON.stringify(input))
+  if (__SETTINGS__) localStorage.setItem(previewKey, JSON.stringify(input))
 }

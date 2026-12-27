@@ -2,7 +2,7 @@ use super::CommandError;
 use serde::Serialize;
 mod source;
 use source::{Failure, Source};
-use tauri::{AppHandle, Manager, State, async_runtime::Mutex, ipc::Channel};
+use tauri::{AppHandle, State, async_runtime::Mutex, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const LIMIT: u64 = 256 * 1024 * 1024;
@@ -68,11 +68,7 @@ pub struct Release {
     source: String,
 }
 
-#[derive(Clone, Serialize)]
-pub struct Progress {
-    pub(super) received: u64,
-    pub(super) total: Option<u64>,
-}
+use super::progress::Progress;
 
 fn error(code: &'static str, message: &'static str) -> CommandError {
     CommandError { code, message }
@@ -121,7 +117,8 @@ pub async fn check_update(
     let updater = app
         .updater_builder()
         .on_before_exit(move || {
-            exit_app.state::<crate::health::Health>().finish();
+            #[cfg(feature = "diagnostics")]
+            tauri::Manager::state::<crate::health::Health>(&exit_app).finish();
             exit_app.cleanup_before_exit();
         })
         .build()

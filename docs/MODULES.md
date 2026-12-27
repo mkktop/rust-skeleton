@@ -12,9 +12,29 @@ npm run check
 npm run dev
 ```
 
-模板提供 20 个可选模块。推荐组合仅启用单实例、窗口状态和日志查看。精简项目可用 `--modules none`，完整项目可用 `--modules all`。向导和 CLI 共用 [模块目录](../frontend/modules.json)，Cargo 的 [features](../src-tauri/Cargo.toml) 定义依赖关系。Vite 读取 default 列表并展开依赖，编译时移除未选择的可选页面。调整清单后重启开发进程。仅给 Cargo 传入额外 features 不会改变 Vite 的选项。
+## 生成范围
 
-生成时先在目标旁边创建临时目录。常规失败会清理临时目录，已有项目不覆盖。CLI 默认安装依赖、构建前端并检查 Rust。向导以及 `--skip-check` 只生成源码。签名密钥单独存放在用户目录，生成失败后仍请保管好已经写入的密钥。
+- `--mode minimal` 或单独的 `--modules none` 只生成 Vue 页面和 Tauri 窗口。在 `frontend/src/App.vue` 编写界面。此模式不含页面脚手架、设置、日志、诊断、发布和业务示例。
+- `--mode selected` 默认保留应用框架。`--modules none` 配合这个显式模式可生成空框架。需要示例时追加 `--example`。只选 `sqlite` 会随之保留 `tasks` 和 `drop-files`。`downloads` 依赖 `http-client`，与 `updater` 可各自使用。
+- `--mode full` 保留所有模块源码，默认启用全部，也可用 `--modules` 指定启用的子集。之后可在 Cargo 清单中调整 `default` 并重启 Vite。
+
+向导和 CLI 共用 [模块目录](../frontend/modules.json)，依赖关系由 [Cargo features](../src-tauri/Cargo.toml) 定义。默认推荐单实例、窗口记忆、日志查看和设置持久化。`log-viewer` 自动带上 `logging`，`settings-transfer` 需要 `settings`。未选 `settings` 时主题和语言只在当前会话生效。`diagnostics` 控制启动检测、恢复入口和诊断导出。
+
+按需模式配置 GitHub、R2 或自定义 HTTPS 地址后会自动加上 `updater`，仅保留配置过的渠道发布工具。只选 `updater` 且未填写地址会保留全部渠道以便稍后配置。使用 `npm run build` 构建普通安装包无需更新服务。
+
+## 增减模块
+
+在原模板仓库运行下面的命令。目标项目无需保留模板生成器。
+
+```powershell
+npm run modules -- ../batch-tools add diagnostics
+npm run modules -- ../batch-tools add diagnostics --apply
+npm run modules -- ../batch-tools remove diagnostics --apply
+```
+
+默认只预览。命令会比较相同模板生成的两份参考项目，只处理模块变化涉及的文件。若待改文件已被编辑、同名文件已存在或路径包含符号链接，命令停止并列出冲突。请先提交自己的修改并检查预览。若其他模块仍依赖待移除的模块，请同时列出这些模块。更新源和公钥需要先自行备份并清空。旧项目没有生成基线时不会被自动修改。极简项目添加模块后切换到按需框架，移除最后一个模块时恢复极简入口。执行后在目标项目运行 `npm ci` 和 `npm run check`。
+
+生成时先在目标旁边创建临时目录。常规失败会清理临时目录，已有项目不覆盖。CLI 默认安装依赖、构建前端并检查 Rust。向导以及 `--skip-check` 跳过安装和构建。生成锁文件和格式化仍需要 npm、Cargo 和 rustfmt。首次运行可能需要下载 Cargo 索引。签名密钥单独存放在用户目录，生成失败后仍请保管好已经写入的密钥。
 
 ## 业务页面和类型
 
@@ -69,4 +89,4 @@ cargo test --workspace --locked
 
 ## 验证
 
-模板根目录的 `npm run test:matrix` 会在独立目录分别创建精简、推荐和完整项目，生成业务页面，校验格式、类型、前端产物和 Rust 编译，并测试核心库。在 Windows 上还会逐个执行 Tauri 正式构建并跳过安装包封装。单独测试 Web 界面前运行 `npm run build:web` 和 `npm ci --prefix tests/ui`，再运行 `npm test --prefix tests/ui`。默认使用 Edge，也可设置 CHROMIUM_PATH 指向本机 Chromium。
+模板根目录的 `npm run test:matrix` 会在独立目录分别创建极简窗口、空框架、推荐配置、下载工具和完整项目，校验格式、类型、前端产物和 Rust 编译。带应用框架的项目还会生成业务页面并测试核心库。在 Windows 上还会逐个执行 Tauri 正式构建并跳过安装包封装。单独测试 Web 界面前运行 `npm run build:web` 和 `npm ci --prefix tests/ui`，再运行 `npm test --prefix tests/ui`。默认使用 Edge，也可设置 CHROMIUM_PATH 指向本机 Chromium。

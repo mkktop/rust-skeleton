@@ -24,7 +24,8 @@
     "check": "node scripts/check.mjs",
     "test:matrix": "node scripts/matrix.mjs",
     "upgrade:template": "node scripts/upgrade.mjs",
-    "test:unit": "vitest run tests/unit"
+    "test:unit": "vitest run tests/unit",
+    "modules": "node scripts/modules.mjs"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

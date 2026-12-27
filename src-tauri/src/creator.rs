@@ -90,6 +90,7 @@ pub struct Project {
     name: String,
     #[serde(default)]
     platform: Option<String>,
+    mode: Option<String>,
     product: String,
     id: String,
     version: String,
@@ -144,7 +145,7 @@ fn generate(
         return Err("SOURCE");
     }
     let options = serde_json::json!({
-        "dir": dir, "icon": icon, "platform": input.platform, "name": input.name, "product": input.product,
+        "dir": dir, "icon": icon, "platform": input.platform, "mode": input.mode, "name": input.name, "product": input.product,
         "id": input.id, "version": input.version, "accent": input.accent,
         "no-splash": !input.splash, "tagline": input.tagline,
         "modules": if input.modules.is_empty() { "none".into() } else { input.modules.join(",") },

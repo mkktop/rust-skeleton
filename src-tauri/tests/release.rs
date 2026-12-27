@@ -1,3 +1,4 @@
+#![cfg(feature = "updater")]
 //! Runs on staged artifacts via npm run release:prepare / release:publish.
 use std::{env, fs, path::PathBuf};
 use tauri::test::{mock_builder, mock_context, noop_assets};
