@@ -224,6 +224,9 @@ test('macOS and dual-platform projects carry native packaging, CI and no Mac win
       assert.ok(existsSync(join(temp,platform,path)),path)
     }
     assert.equal(existsSync(join(temp,platform,'.github/workflows/windows.yml')),platform === 'both')
+    const workflow = readFileSync(join(temp,platform,'.github/workflows/macos.yml'),'utf8')
+    assert.equal(workflow,readFileSync('.github/workflows/macos.yml','utf8'))
+    assert.match(readFileSync(join(temp,platform,'docs/RELEASE.md'),'utf8'),/macos-arm64-cross-dmg/)
     const mac = json(platform+'/src-tauri/tauri.macos.conf.json')
     const cfg = json(platform+'/src-tauri/tauri.conf.json')
     assert.deepEqual(mac.bundle.targets,['app','dmg'])

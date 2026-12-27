@@ -4,7 +4,7 @@
 
 ## 平台和签名
 
-创建向导和 `--platform windows|macos|both` 决定生成的 CI 工作流和 `desktop-targets.json` 中的发布范围。默认按开发机选择，模板仓库本身使用 `both`。每个构建任务只打包本机架构。macOS 目标包含 Apple Silicon 和 Intel 两项。执行 `npm run build` 可在当前系统试装，Mac 产物在 `target/release/bundle/macos/` 和 `target/release/bundle/dmg/`。
+创建向导和 `--platform windows|macos|both` 决定生成的 CI 工作流和 `desktop-targets.json` 中的发布范围。默认按开发机选择，模板仓库本身使用 `both`。每个正式发布任务只打包本机架构。macOS 目标包含 Apple Silicon 和 Intel 两项。执行 `npm run build` 可在当前系统试装，Mac 产物在 `target/release/bundle/macos/` 和 `target/release/bundle/dmg/`。
 
 | 更新清单平台 | 在线更新文件 | 首次安装 |
 | --- | --- | --- |
@@ -13,6 +13,12 @@
 | `darwin-x86_64` | `darwin-x86_64.app.tar.gz` | `darwin-x86_64.dmg` |
 
 macOS 用户从对应 DMG 把应用拖到「应用程序」再打开。更新时 Tauri 验证与版本绑定的签名，替换应用包后请求重启。钥匙串访问受系统授权控制。保持应用标识、开发者身份和更新公钥稳定。
+
+### 下载 macOS 测试包
+
+打开 GitHub Actions 的 **macOS** 工作流，在成功运行的 **Artifacts** 中下载 `macos-arm64-dmg`（Apple Silicon）或 `macos-x86_64-dmg`（Intel）。解压后打开 DMG。测试包保留 14 天，使用 ad hoc 签名，未公证，Gatekeeper 可能阻止启动。测试包没有在线更新地址。更新验签测试使用单独构建的应用和临时密钥。
+
+ARM64 运行器排队时，可在 **macOS → Run workflow** 勾选 `cross`。Intel Mac 会交叉编译 `aarch64-apple-darwin`，检查应用架构、代码签名和磁盘映像，生成 `macos-arm64-cross-dmg`。这次运行的单元测试和钥匙串测试都在 Intel 上执行，跳过 ARM64 应用替换测试。普通推送和 PR 仍会执行两种架构的原生验证。交叉编译产物只供试装，正式签名流程使用原生运行器。
 
 ### Apple 生产签名和公证
 

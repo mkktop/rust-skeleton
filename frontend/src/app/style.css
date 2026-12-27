@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 body, h1, h2, p { margin: 0; }
 body {
-  font: 14px/1.55 "Segoe UI Variable Text", "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+  font: 14px/1.55 -apple-system, "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .shell {
@@ -211,7 +211,7 @@ main, .page { display: flex; flex-direction: column; gap: var(--gap); }
 .shell.compact .link { min-height:32px; padding-block:4px }
 .shell.spacious .link { min-height:44px }
 .quick-search { margin-left:auto; color:var(--muted); padding:5px 9px; border-color:var(--line); background:var(--background) }
-kbd { font:12px "Segoe UI", sans-serif }
+kbd { font:12px -apple-system, "Segoe UI", sans-serif }
 .app-bar :is(.trail,h1) { pointer-events:none }
 .status-bar { display:flex; align-items:center; padding:0 var(--pad); gap:12px; color:var(--muted); background:var(--surface); border-top:1px solid var(--line); font-size:12px; grid-column:2; grid-row:3 }
 .status-bar .status { margin-left:0 }

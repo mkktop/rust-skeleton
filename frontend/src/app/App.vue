@@ -3,7 +3,7 @@ import { t, tr, locale } from '../shared/i18n'
 import { defineAsyncComponent, computed, ref, watch, nextTick } from 'vue'
 import ToastHost from '../shared/ui/ToastHost.vue'
 import UiIcon from '../shared/ui/UiIcon.vue'
-import { preview } from '../shared/desktop'
+import { macOS, preview } from '../shared/desktop'
 import { useSettings } from '../features/settings/useSettings'
 import DiagnosticsPanel from '../features/settings/DiagnosticsPanel.vue'
 import SettingsPage from '../features/settings/SettingsPage.vue'
@@ -22,7 +22,7 @@ import DesktopOptions from '../features/desktop/DesktopOptions.vue'
 import { useDesktop } from '../features/desktop/useDesktop'
 
 import config from '../../../src-tauri/tauri.conf.json'
-const macOS = navigator.platform.startsWith('Mac')
+const hideLabel = computed(() => macOS ? t('隐藏到菜单栏') : t('隐藏到托盘'))
 const guideKey = config.identifier + '.welcome'
 const welcome = ref(false)
 if (__ONBOARDING__ && __GENERATED__) {
@@ -105,7 +105,7 @@ function command(id: string) {
       <h1>{{ current.label }}</h1>
       <button class="quick-search" :title="tr('搜索页面或操作','Search pages and actions') + ' (' + shortcut + ')'"
         :aria-label="tr('命令面板','Command palette')" @click="palette?.open()"><Search/><kbd>{{ shortcut }}</kbd></button>
-      <button v-if="desktop?.tray" class="icon-button" :aria-label="t('隐藏到托盘')" :title="t('隐藏到托盘')" @click="hide">
+      <button v-if="desktop?.tray" class="icon-button" :aria-label="hideLabel" :title="hideLabel" @click="hide">
         <UiIcon name="tray" />
       </button>
       <button class="icon-button" :disabled="busy || !info" :aria-label="dark ? t('切换至浅色') : t('切换至深色')"

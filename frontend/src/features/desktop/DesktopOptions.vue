@@ -3,7 +3,7 @@ import { t } from '../../shared/i18n'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import UiSwitch from '../../shared/ui/UiSwitch.vue'
-import { errorMessage } from '../../shared/desktop'
+import { errorMessage, macOS } from '../../shared/desktop'
 import type { Preferences } from '../settings/api'
 import type { Desktop } from './useDesktop'
 
@@ -52,7 +52,7 @@ async function action(kind: 'autostart' | 'notify') {
         @update:model-value="emit('update', { notifyOnFinish: $event })" />
     </div>
     <p v-if="desktop.tray || desktop.singleInstance || desktop.windowState">
-      {{ [desktop.tray && t('系统托盘'), desktop.singleInstance && t('单实例运行'), desktop.windowState && t('窗口记忆')].filter(Boolean).join(' · ') }} {{ t('已启用') }}
+      {{ [desktop.tray && (macOS ? t('菜单栏图标') : t('系统托盘')), desktop.singleInstance && t('单实例运行'), desktop.windowState && t('窗口记忆')].filter(Boolean).join(' · ') }} {{ t('已启用') }}
     </p>
     <p v-if="sent" role="status">{{ t('已请求系统发送通知，是否显示取决于系统设置。') }}</p>
     <p v-if="error" role="alert">{{ error }}</p>

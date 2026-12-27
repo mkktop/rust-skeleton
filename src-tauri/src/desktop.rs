@@ -7,6 +7,7 @@
 ))]
 use crate::commands::CommandError;
 #[cfg(any(
+    target_os = "macos",
     feature = "single-instance",
     feature = "tray",
     feature = "shortcut",
@@ -50,12 +51,31 @@ pub fn plugins(builder: Builder<Wry>, safe: bool) -> Builder<Wry> {
     builder
 }
 
-#[cfg(any(feature = "single-instance", feature = "tray", feature = "shortcut"))]
+#[cfg(any(
+    target_os = "macos",
+    feature = "single-instance",
+    feature = "tray",
+    feature = "shortcut"
+))]
 fn show(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn reopen(app: &AppHandle, has_visible_windows: bool) {
+    // A visible companion window can mask a hidden or minimized main window.
+    if !has_visible_windows
+        || app.get_webview_window("main").is_some_and(|window| {
+            matches!(window.is_visible(), Ok(false)) || matches!(window.is_minimized(), Ok(true))
+        })
+    {
+        show(app);
     }
 }
 
@@ -101,35 +121,39 @@ pub fn translate_tray(app: &AppHandle, locale: crate::platform::settings::Locale
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     use tauri::{
         menu::{Menu, MenuItem},
-        tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+        tray::TrayIconBuilder,
     };
     let open = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
-    let mut icon = TrayIconBuilder::with_id("main")
+    let icon = TrayIconBuilder::with_id("main")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .tooltip(&app.package_info().name)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show(app),
             "exit" => app.exit(0),
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) {
-                show(tray.app_handle());
-            }
         });
-    if let Some(image) = app.default_window_icon() {
-        icon = icon.icon(image.clone());
-    }
+    // On macOS a click opens the menu and only an explicit menu action shows the window.
+    #[cfg(not(target_os = "macos"))]
+    let icon = icon.on_tray_icon_event(|tray, event| {
+        use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+        if matches!(
+            event,
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+        ) {
+            show(tray.app_handle());
+        }
+    });
+    let icon = match app.default_window_icon() {
+        Some(image) => icon.icon(image.clone()),
+        None => icon,
+    };
     icon.build(app)?;
     app.manage(TrayLabels(open, quit));
     translate_tray(app, preferences(app).locale);

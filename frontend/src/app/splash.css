@@ -15,7 +15,7 @@
   padding: 24px;
   box-sizing: border-box;
   background: radial-gradient(ellipse at 50% 28%, var(--glow), transparent 72%), var(--launch-surface);
-  font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
 .launch::before {
   content: "";
