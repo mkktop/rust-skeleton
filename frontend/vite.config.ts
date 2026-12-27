@@ -41,10 +41,16 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        return html.replace('<!-- theme -->', '<style>:root{' + theme + '}</style>')
-          .replace('__MARK__', icon).replace('<!-- title -->', () => title)
+        return html.replace('__MARK__', icon).replace('<!-- title -->', () => title)
           .replace('<!-- startup -->', () => splash)
       },
+    },
+  }, {
+    // Inject validated theme tokens after Vite's HTML proxy pass.
+    name: 'first-frame-theme',
+    transformIndexHtml: {
+      order: 'post',
+      handler: () => [{ tag: 'style', children: ':root{' + theme + '}', injectTo: 'head-prepend' }],
     },
   }],
   server: { host: '127.0.0.1', port: 1420, strictPort: true },

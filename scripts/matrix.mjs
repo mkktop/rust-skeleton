@@ -1,12 +1,17 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, readdirSync, rmSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 
+// Windows TEMP may be an 8.3 path. Keep npm, Vite and Tauri on the same canonical path.
+const tempRoot = realpathSync.native(process.env.RUNNER_TEMP || tmpdir())
 const env = { ...process.env, CARGO_TARGET_DIR: resolve('target') }
-for (const preset of ['none','recommended','all']) {
-  const parent = mkdtempSync(join(tmpdir(),'skeleton-ci-'))
+const presets = ['none','recommended','all']
+const selected = process.argv[2]
+if (selected && !presets.includes(selected)) throw Error('Invalid preset')
+for (const preset of selected ? [selected] : presets) {
+  const parent = mkdtempSync(join(tempRoot,'skeleton-ci-'))
   const cwd = join(parent, 'matrix-' + preset)
   const run = (command, ...args) => execFileSync(command,args,{ env,cwd,stdio:'inherit' })
   const npm = (...args) => run(process.execPath,process.env.npm_execpath,...args)

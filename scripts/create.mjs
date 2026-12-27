@@ -152,6 +152,7 @@ async function render(o, dir, key) {
     fn(obj)
     writeJson(dest(file), obj)
   }
+  edit('.github/workflows/windows.yml', text => text.split('  # Generated projects omit')[0].trimEnd() + '\n')
   const ui = o.name + '-frontend'
   configure('package.json', pkg => {
     pkg.name = o.name
