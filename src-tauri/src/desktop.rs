@@ -216,7 +216,10 @@ pub fn desktop_info(_app: AppHandle) -> DesktopInfo {
         sqlite: cfg!(feature = "sqlite"),
         notifications: cfg!(feature = "notifications"),
         log_viewer: cfg!(feature = "log-viewer"),
-        credentials: cfg!(all(windows, feature = "credentials")),
+        credentials: cfg!(all(
+            any(windows, target_os = "macos"),
+            feature = "credentials"
+        )),
         settings_transfer: cfg!(feature = "settings-transfer"),
         http_client: cfg!(feature = "http-client"),
         #[cfg(feature = "http-client")]

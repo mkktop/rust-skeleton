@@ -237,6 +237,7 @@ pub fn cancel_update(service: State<'_, UpdateService>) {
 
 #[tauri::command]
 pub async fn install_update(
+    _app: AppHandle,
     version: String,
     service: State<'_, UpdateService>,
 ) -> Result<(), CommandError> {
@@ -254,6 +255,8 @@ pub async fn install_update(
         error("UPDATE_INSTALL", "安装程序启动失败，请重新检查更新。")
     })?;
     *slot = None;
+    #[cfg(target_os = "macos")]
+    _app.request_restart();
     Ok(())
 }
 

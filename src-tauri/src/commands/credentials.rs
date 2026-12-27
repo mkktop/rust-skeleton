@@ -4,7 +4,7 @@ use zeroize::Zeroizing;
 
 const UNAVAILABLE: CommandError = CommandError {
     code: "CREDENTIAL_STORE",
-    message: "无法访问 Windows 凭据管理器。",
+    message: "无法访问系统凭据存储。",
 };
 
 fn entry(app: &tauri::AppHandle) -> Result<Entry, CommandError> {
@@ -60,6 +60,23 @@ pub async fn delete_credential(app: tauri::AppHandle) -> Result<(), CommandError
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires an isolated temporary macOS keychain"]
+    fn macos_keychain_roundtrip() {
+        let service = format!("dev.example.keychain-test.{}", std::process::id());
+        let item = Entry::new(&service, "api-token").unwrap();
+        assert!(read(&item).unwrap().is_none());
+        for value in ["first", "replacement"] {
+            save(&item, Zeroizing::new(value.into())).unwrap();
+            let reopened = Entry::new(&service, "api-token").unwrap();
+            assert_eq!(read(&reopened).unwrap().unwrap().as_str(), value);
+        }
+        remove(&item).unwrap();
+        remove(&item).unwrap();
+        assert!(read(&item).unwrap().is_none());
+    }
+
     #[test]
     fn secret_lifecycle_does_not_expose_errors_or_accept_control_characters() {
         let item = Entry::new_with_credential(Box::<keyring::mock::MockCredential>::default());

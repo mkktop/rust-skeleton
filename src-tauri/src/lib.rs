@@ -68,11 +68,11 @@ pub fn run() {
                 desktop::window_control,
                 #[cfg(feature = "http-client")]
                 commands::http::check_service,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::credential_status,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::store_credential,
-                #[cfg(all(windows, feature = "credentials"))]
+                #[cfg(all(any(windows, target_os = "macos"), feature = "credentials"))]
                 commands::credentials::delete_credential,
                 #[cfg(feature = "settings-transfer")]
                 commands::transfer::import_settings,

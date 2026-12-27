@@ -40,7 +40,7 @@ const errors: Record<string, string> = {
   IMPORT_INVALID: 'Choose a valid settings backup for this app, up to 64 KiB.',
   EXPORT_EXISTS: 'File already exists. Choose a new filename.',
   EXPORT_FAILED: 'Could not export preferences. Check the file extension and permissions.',
-  CREDENTIAL_STORE: 'Could not access Windows Credential Manager.',
+  CREDENTIAL_STORE: 'Could not access the system credential store.',
   CREDENTIAL_INVALID: 'Use 1–1024 visible ASCII characters without spaces.',
   CREDENTIAL_MISSING: 'Save an access token first.',
   HTTP_REQUEST: 'Could not reach the service. Check your connection.',
