@@ -8,12 +8,12 @@ export async function verifyGithub(provider, latest, bytes, request = fetch) {
   const get = async (url, options) => {
     const read = path => request(path, { ...options, redirect: 'manual' })
     let response = await read(url)
-    if (url === endpoint(provider) && response.status === 302) {
+    if (url === endpoint(provider) && [301,302,303,307,308].includes(response.status)) {
       await response.body?.cancel()
       if (response.headers.get('location') !== dest.latest) throw Error('GitHub Latest 未指向本次版本')
       response = await read(dest.latest)
     }
-    if (response.status !== 302) return response
+    if (![301,302,303,307,308].includes(response.status)) return response
     await response.body?.cancel()
     const asset = new URL(response.headers.get('location'))
     if (asset.protocol !== 'https:' || asset.port || asset.username || asset.password ||

@@ -85,6 +85,10 @@ function releaseData(ctx, dir, provider, date) {
 }
 
 function verify(ctx, dir) {
+  const size = statSync(join(dir,file)).size
+  if (!size || size > 256 * 1024 * 1024 || statSync(join(dir,'latest.json')).size > 256 * 1024) {
+    throw Error('安装包为空，或发布文件超出客户端大小限制')
+  }
   const latest = json(join(dir, 'latest.json'))
   const expected = releaseData(ctx, dir, ctx.sources[0], latest.pub_date)
   if (!isDeepStrictEqual(expected, latest) || !isDeepStrictEqual(ctx.overlay, json(join(dir, 'updater.json'))) ||
@@ -188,6 +192,10 @@ async function main() {
       }
       return prepare(ctx, plan.notes, privateKey)
     })
+    if (!publishing && !flags.remote) {
+      console.log('本地验证通过，未上传。', stage)
+      return
+    }
     const latest = releaseData(ctx, stage, selected, staged.pub_date)
     const dest = target(selected,ctx.version)
     const bytes = readFileSync(join(stage, file))
@@ -198,10 +206,6 @@ async function main() {
         await verifyPublic(dest.url, bytes)
       }
       console.log('公网清单和安装包与本地签名版本一致。')
-      return
-    }
-    if (!publishing) {
-      console.log('本地验证通过，未上传。', stage)
       return
     }
     if (selected.repo) {

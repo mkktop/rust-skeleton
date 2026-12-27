@@ -202,3 +202,15 @@ test('display defaults and Windows effect are generated from validated options',
     assert.ok(!existsSync(join(temp,'bad-option')))
   }
 })
+
+test('project can ship GitHub-first updates with R2 and custom mirrors', () => {
+  const result = make('channels','--name','channel-demo','--github-repo','org/demo',
+    '--r2-url','https://r2.example.org/app','--static-url','https://mirror.example.org','--primary','github')
+  assert.equal(result.status,0,result.stderr)
+  assert.deepEqual(json('channels/release.json'), {
+    github:'org/demo', baseUrl:'https://r2.example.org/app/', customUrl:'https://mirror.example.org/', primary:'github',
+  })
+  for (const file of ['channels.mjs','github.mjs','release.mjs']) assert.ok(existsSync(join(temp,'channels/scripts',file)))
+  assert.notEqual(make('bad-repo','--name','bad-repo','--github-repo','org/repo?token=x').status,0)
+  assert.notEqual(make('bad-provider','--name','bad-provider','--primary','github').status,0)
+})

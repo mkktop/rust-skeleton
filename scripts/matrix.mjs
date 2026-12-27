@@ -41,8 +41,19 @@ for (const preset of selected ? [selected] : presets) {
         TAURI_SIGNING_PRIVATE_KEY:key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD:password }
       for (const key of ['UPDATE_BASE_URL','UPDATE_GITHUB_REPOSITORY','UPDATE_PRIMARY','UPDATE_STATIC_URL']) delete isolated[key]
       execFileSync(process.execPath,['scripts/release.mjs','prepare','--tag','v'+version],{env:isolated,cwd,stdio:'inherit'})
-      const release = JSON.parse(readFileSync(join(env.CARGO_TARGET_DIR,'updates',version,'latest.json'),'utf8'))
+      const stage = join(env.CARGO_TARGET_DIR,'updates',version)
+      const release = JSON.parse(readFileSync(join(stage,'latest.json'),'utf8'))
       assert.equal(release.platforms['windows-x86_64'].url,'https://github.com/example/demo/releases/download/v'+version+'/windows-x86_64-setup.exe')
+      // The custom provider only writes local files. Repeat verification without signing credentials.
+      delete isolated.TAURI_SIGNING_PRIVATE_KEY
+      delete isolated.TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+      execFileSync(process.execPath,['scripts/release.mjs','publish','--provider','custom'],{env:isolated,cwd,stdio:'inherit'})
+      const mirror = join(stage,'static','beta')
+      const exported = JSON.parse(readFileSync(join(mirror,'latest.json'),'utf8'))
+      assert.equal(exported.platforms['windows-x86_64'].url,'https://updates.example.org/demo/beta/releases/'+version+'/windows-x86_64-setup.exe')
+      assert.equal(exported.platforms['windows-x86_64'].signature,release.platforms['windows-x86_64'].signature)
+      const file = 'windows-x86_64-setup.exe'
+      assert.ok(readFileSync(join(stage,file)).equals(readFileSync(join(mirror,'releases',version,file))))
     } else if (process.platform === 'win32') npm('run','build','--','--no-bundle','--','--locked')
   } finally { rmSync(parent,{recursive:true,force:true,maxRetries:5}) }
 }

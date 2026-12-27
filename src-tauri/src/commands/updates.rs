@@ -86,6 +86,21 @@ fn stale() -> CommandError {
     error("UPDATE_STALE", "更新状态已变化，请重新检查。")
 }
 
+// Both metadata and installer requests follow the same fail-closed policy.
+async fn first_available<'a, T, F: Future<Output = Result<T, Failure>>>(
+    sources: &'a [Source],
+    mut attempt: impl FnMut(&'a Source) -> F,
+) -> Result<(usize, T), Failure> {
+    for (index, source) in sources.iter().enumerate() {
+        match attempt(source).await {
+            Ok(value) => return Ok((index, value)),
+            Err(Failure::Offline) => continue,
+            Err(Failure::Invalid) => return Err(Failure::Invalid),
+        }
+    }
+    Err(Failure::Offline)
+}
+
 #[tauri::command]
 pub async fn check_update(
     app: AppHandle,
@@ -112,38 +127,36 @@ pub async fn check_update(
         .build()
         .map_err(|_| config)?;
     let client = super::transport::client().map_err(|_| config)?;
-    for (index, source) in service.sources.iter().enumerate() {
-        let data = match source
-            .manifest(&client, beta, &app.config().identifier)
-            .await
-        {
-            Ok(data) => data,
-            Err(Failure::Offline) => continue,
-            Err(Failure::Invalid) => return Err(invalid),
-        };
-        // A valid no-update result is authoritative. Never retry a rejected manifest elsewhere.
-        let Some(release) = updater.restore_update(data).map_err(|_| invalid)? else {
-            return Ok(None);
-        };
-        if source.installer(&release.version).map_err(|_| invalid)? != release.download_url {
-            return Err(invalid);
-        }
-        let info = Release {
-            version: release.version.clone(),
-            notes: release.body.clone(),
-            source: source.label(),
-        };
-        *slot = Some(Pending {
-            release,
-            index,
-            verified: None,
-        });
-        return Ok(Some(info));
+    let (index, data) = first_available(&service.sources, |source| {
+        source.manifest(&client, beta, &app.config().identifier)
+    })
+    .await
+    .map_err(|err| match err {
+        Failure::Invalid => invalid,
+        Failure::Offline => error(
+            "UPDATE_CHECK",
+            "无法获取该通道的版本信息，请检查网络或稍后重试。",
+        ),
+    })?;
+    let source = &service.sources[index];
+    // A valid no-update result is authoritative. Never retry a rejected manifest elsewhere.
+    let Some(release) = updater.restore_update(data).map_err(|_| invalid)? else {
+        return Ok(None);
+    };
+    if source.installer(&release.version).map_err(|_| invalid)? != release.download_url {
+        return Err(invalid);
     }
-    Err(error(
-        "UPDATE_CHECK",
-        "无法获取该通道的版本信息，请检查网络或稍后重试。",
-    ))
+    let info = Release {
+        version: release.version.clone(),
+        notes: release.body.clone(),
+        source: source.label(),
+    };
+    *slot = Some(Pending {
+        release,
+        index,
+        verified: None,
+    });
+    Ok(Some(info))
 }
 
 async fn transfer(
@@ -204,26 +217,17 @@ pub async fn download_update(
         "下载或签名校验失败，未安装更新。请重新检查版本。",
     );
     let client = super::transport::client().map_err(|_| failed)?;
-    for source in &service.sources[pending.index..] {
-        let result = tokio::select! {
-            _ = cancel.changed() => return Err(error("UPDATE_CANCELLED","已取消下载。")),
-            result = transfer(source,&client,&pending.release,&progress) => result,
-        };
-        match result {
-            Ok(path) => {
-                pending.verified = Some(path);
-                return Ok(source.label());
-            }
-            Err(Failure::Offline) => {
-                let _ = progress.send(Progress {
-                    received: 0,
-                    total: None,
-                });
-            }
-            Err(Failure::Invalid) => return Err(failed),
-        }
-    }
-    Err(failed)
+    let sources = &service.sources[pending.index..];
+    let (index, path) = tokio::select! {
+        biased;
+        _ = cancel.changed() => return Err(error("UPDATE_CANCELLED","已取消下载。")),
+        result = first_available(sources, |source| {
+            let _ = progress.send(Progress { received:0,total:None });
+            transfer(source,&client,&pending.release,&progress)
+        }) => result.map_err(|_|failed)?,
+    };
+    pending.verified = Some(path);
+    Ok(sources[index].label())
 }
 
 #[tauri::command]
@@ -251,4 +255,37 @@ pub async fn install_update(
     })?;
     *slot = None;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_only_on_unavailability() {
+        let sources = ["primary", "backup"]
+            .map(|name| Source::parse(&format!("https://{name}.example/latest.json")).unwrap());
+        tauri::async_runtime::block_on(async {
+            for (first, expected, attempts) in [
+                (Err(Failure::Offline), Ok((1, Some(2))), 2),
+                (Err(Failure::Invalid), Err(Failure::Invalid), 1),
+                (Ok(None), Ok((0, None)), 1),
+                (Ok(Some(1)), Ok((0, Some(1))), 1),
+            ] {
+                let mut results = [first, Ok(Some(2))].into_iter();
+                let actual =
+                    first_available(&sources, |_| std::future::ready(results.next().unwrap()))
+                        .await;
+                assert_eq!(actual, expected);
+                assert_eq!(2 - results.len(), attempts);
+            }
+            assert_eq!(
+                first_available(&sources, |_| std::future::ready(Err::<(), _>(
+                    Failure::Offline
+                )))
+                .await,
+                Err(Failure::Offline)
+            );
+        });
+    }
 }

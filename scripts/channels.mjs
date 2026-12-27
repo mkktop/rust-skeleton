@@ -49,5 +49,6 @@ export function metadata(provider, version, signature, notes, appId, date) {
   data.platforms['windows-x86_64'].url = dest.url
   data.appId = appId
   if (date) data.pub_date = date
+  if (Buffer.byteLength(JSON.stringify(data,null,2)) > 256 * 1024) throw Error('更新清单过大，请缩短更新说明')
   return data
 }

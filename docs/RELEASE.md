@@ -1,6 +1,76 @@
 # Windows 版本发布
 
-适用于 Windows x64 的 NSIS 安装包。在项目根目录执行 `npm ci`，安装 Rust stable MSVC、rustfmt 和 Clippy。首次签名请先按 [R2 配置指南](R2-UPDATES.md) 准备 HTTPS 目录和项目专属签名密钥。仅预览或整理版本时，无需签名密钥和 R2 账户。
+适用于 Windows x64 的 NSIS 安装包。在项目根目录执行 `npm ci`，安装 Rust stable MSVC、rustfmt 和 Clippy。首次签名请准备公开更新源和项目专属签名密钥。仅预览或整理版本时，无需签名密钥和 R2 账户。
+
+## 选择更新源
+
+在创建向导最后一步填写一个或多个公开来源，或使用以下命令生成项目。只用 GitHub Releases 时不需要 Cloudflare 账户。
+
+```powershell
+npm run create -- --name desk-notes --github-repo my-org/desk-notes --keygen
+```
+
+已有项目可编辑根目录的 `release.json`，只保留实际使用的字段。例如将 GitHub 设为首选，同时配置两台镜像。
+
+```json
+{
+  "github": "my-org/desk-notes",
+  "baseUrl": "https://updates.example.org/notes/",
+  "customUrl": "https://mirror.example.org/notes/",
+  "primary": "github"
+}
+```
+
+| 创建参数 | release.json | 环境变量 | 内容 |
+| --- | --- | --- | --- |
+| `--github-repo` | `github` | `UPDATE_GITHUB_REPOSITORY` | 公开仓库，格式为 `owner/repo` |
+| `--r2-url` | `baseUrl` | `UPDATE_BASE_URL` | Cloudflare R2 公开 HTTPS 目录 |
+| `--static-url` | `customUrl` | `UPDATE_STATIC_URL` | 自有 HTTPS 静态文件目录 |
+| `--primary` | `primary` | `UPDATE_PRIMARY` | 首选来源，可填 `github`、`r2` 或 `custom` |
+
+非空环境变量优先。首选之外，按 R2、GitHub、自定义目录的顺序使用已配置来源。只配置 `baseUrl` 的旧项目仍使用原来的 R2 路径。用 `npm run release:plan` 查看本次版本对应的清单地址。更新源在签名构建时写入应用，普通 `npm run build` 仍不启用在线更新。已有旧客户端需要通过原渠道安装一次包含新配置的签名版本。
+
+每个应用使用独立签名密钥，见[生成密钥](R2-UPDATES.md#2-首次生成签名密钥)。公钥可写入 `release.json` 的 `pubkey`。不要在该文件里保存私钥、令牌、口令或带凭据的 URL。GitHub 更新仅支持公开附件，客户端不会携带 GitHub 访问令牌。
+
+### GitHub Releases
+
+1. 配置仓库名、公钥和下文列出的签名密钥。确保发布目标是当前仓库。应用版本、Git 标签和已推送的提交必须一致。
+2. 使用下文的 GitHub Actions 发布，或在对应标签的 Windows 工作区执行 `npm run release:prepare`。本地发布进程需要具有目标仓库 Contents 写权限的 `GH_TOKEN`，执行 `npm run release:publish -- --provider github`。不需要将令牌写进项目。
+3. 发布脚本拒绝同通道的同版本或旧版本。它先创建草稿，核对安装包、签名、清单三份附件的大小与 GitHub 返回的 SHA-256 摘要，再公开发布。若上传中断，可使用同一份归档重试。已有草稿内容冲突时先检查草稿，脚本不会覆盖附件。
+4. 使用 `npm run release:verify -- --provider github --remote` 复核公网清单和安装包。公开后公网读回失败时，先检查缓存、仓库可见性和附件，无需重发同一版本。
+
+### Stable 与 Beta
+
+```powershell
+npm run release:plan -- beta --notes "测试新的导出流程"
+npm run release:version -- beta --notes "测试新的导出流程"
+```
+
+从 `1.2.3` 开始，`beta` 升到 `1.2.4-beta.1`，再次执行会增加测试序号。使用 `patch` 可从该测试版本转为 `1.2.4`。也可指定版本号，测试序号范围是 1 至 65535。标签需包含完整版本，例如 `v1.2.4-beta.1`。
+
+在「设置 → 更新与诊断」中选择通道。首选项保留在此设备上。首次使用时正式版默认 Stable，测试版默认 Beta。切换会清除界面上的待安装版本，请重新检查。两个通道独立比较版本，切回 Stable 不会降级。
+
+| 来源 | Stable | Beta |
+| --- | --- | --- |
+| GitHub | `releases/latest/download/latest.json` | 公开 API 最近 100 条 Release 中版本号最高的 `vX.Y.Z-beta.N` 预发布附件，不更改 Latest |
+| R2 和自定义 HTTPS | `latest.json` 和 `releases/<版本>/windows-x86_64-setup.exe` | 在相同结构前增加 `beta/` |
+
+GitHub 安装包固定在同一仓库的 `releases/download/v<版本>/windows-x86_64-setup.exe`。客户端核对应用标识、通道、版本和路径，GitHub 附件仅允许跳转到受支持的 GitHub 文件域名。R2 和自定义目录必须可直接访问。GitHub API 可能限流，可配置备用镜像。
+
+### 镜像与自定义服务器
+
+构建一次，向每个来源发布同一份已签名安装包。不同来源的清单各自指向自己的下载地址。先部署备用来源再发布主来源，可缩短镜像尚未就绪的时间。
+
+```powershell
+npm run release:publish -- --provider custom
+npm run release:verify -- --provider custom --remote
+npm run release:publish -- --provider r2
+npm run release:publish -- --provider github
+```
+
+只执行已配置来源对应的命令。`custom` 将生成 `target/updates/<版本>/static/` 目录。将里面的版本化安装包部署到自有服务器，最后部署对应清单，再执行远程验证。此命令只负责导出，没有服务器写入权限。部署时保留旧安装包，禁用清单缓存。R2 的写入权限和设置见 [R2 指南](R2-UPDATES.md)。
+
+客户端仅在请求不可用时尝试下一来源。正常响应且无需更新时停止检查。下载中断可从后续来源重新下载相同版本，仍用第一份有效清单中的签名验签。清单不匹配、跳转不可信、安装包过大或签名无效都会停止。安装前再次验签。安装包上限为 256 MiB。
 
 ## 本地发布
 
@@ -13,7 +83,7 @@ npm run release -- patch --notes "修复设置保存问题"
 
 第二条命令将版本升到 `0.1.1`，依次跑发布脚本测试、Rust 格式检查、Clippy、工作区测试、前端类型检查与构建，生成 NSIS 安装包，签名后由 Tauri 更新器做本机下载和验签。首次分发若要使用当前版本，直接执行 `npm run release`。
 
-默认只在本地生成文件。检查安装包与更新说明后，按 [上传到 R2](R2-UPDATES.md#4-上传到-r2) 配置写入凭据，执行 `npm run release:publish`。已经配置好所有凭据时，也可在构建命令末尾加 `--publish` 一次完成。两种方式选一种即可。
+默认只在本地生成文件。检查安装包与更新说明后，用 `release:publish` 选择发布目标。使用 GitHub 时请先用 `release:version` 升版、提交并推送对应标签，再从同一提交打包。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -21,7 +91,7 @@ npm run release -- patch --notes "修复设置保存问题"
 | `npm run release:version -- minor --notes "增加导出功能"` | 只更新版本和日志，并用 Cargo 检查锁文件，适合提交代码后由 CI 构建 |
 | `npm run release:prepare` | 按当前版本构建、签名和验签，供已跑过测试的流水线使用 |
 | `npm run release:verify` | 使用项目公钥检查已有发布目录，无需私钥和 R2 凭据 |
-| `npm run release:publish` | 重新验证已有产物，写入 R2，再从公网核对清单与安装包 |
+| `npm run release:publish` | 复验已有产物，默认发布到首选来源，也可使用 `--provider` 指定目标 |
 | `npm run release:verify -- --remote` | 验证本地包，再从公网只读核对当前线上版本，无需 R2 凭据 |
 
 ## 版本号与更新日志
@@ -40,14 +110,14 @@ npm run release -- patch --notes "修复设置保存问题"
 | Actions 仓库变量 | `UPDATE_BASE_URL` 和 `TAURI_SIGNING_PUBLIC_KEY`。已提交包含 `baseUrl` 和 `pubkey` 的公开 `release.json` 时可省略。非空环境变量优先 |
 | `signing` 环境的 Secrets | `TAURI_SIGNING_PRIVATE_KEY` 填写私钥文件内容，`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 填写口令 |
 | `production` 环境的 Secrets | `R2_ACCOUNT_ID`、`R2_BUCKET`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY` |
-| 可选的 Actions 仓库变量 | `R2_AUTO_PUBLISH` 设为 `true` 后，推送版本标签会自动进入上传任务 |
+| 可选的 Actions 仓库变量 | `R2_AUTO_PUBLISH` 设为 `true` 后，推送版本标签会自动上传到 R2。设置 `GH_RELEASE_AUTO_PUBLISH=true` 可自动发布到 GitHub Releases。两项可独立设置 |
 
 建议保护 `v*` 标签，限制两个环境允许使用的标签，并为生产发布设置审批。详见 [GitHub Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) 和 [工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)。
 
 1. 用 `release:version` 整理版本，检查改动并提交。在对应提交上创建并推送与版本严格一致的标签，例如 `v0.1.1`。可先运行 `npm run release:plan -- --tag v0.1.1` 核对。
 2. 默认只运行检查和签名。通过后保留名为 `windows-x64-0.1.1` 的构建产物 14 天。需要长期留档时另行备份整份产物。
-3. 如需手动触发，选择 **Windows signed release** 工作流并指定版本标签。勾选 `publish` 会重新构建并上传。若要上线之前已经验收的那一份包，下载该次产物，按下节恢复并执行 `release:publish`。
-4. 上传任务在独立运行器中下载本次签名产物，用项目公钥重新验签后才写入 R2。上传任务无需签名私钥，签名任务无需 R2 凭据。
+3. 如需手动触发，选择 **Windows signed release** 工作流并指定版本标签。勾选 `publish` 会上传到 R2，勾选 `publish_github` 会发布到 GitHub Releases。两者使用同一签名产物。若要上线之前已经验收的那一份包，下载该次产物，按下节恢复并执行 `release:publish`。
+4. 上传任务在独立运行器中下载本次签名产物，用项目公钥重新验签后上传。仅 GitHub 发布任务申请 `contents: write`，使用工作流自带的令牌。上传任务无需签名私钥。
 
 ## 产物与故障恢复
 

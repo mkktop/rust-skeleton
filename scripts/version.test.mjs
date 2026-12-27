@@ -58,3 +58,10 @@ test('only workspace package versions change, failure restores exact bytes', () 
     rmSync(dir, { recursive: true })
   }
 })
+
+test('increment beta iterations and graduate to stable, reject mixed tags', () => {
+  assert.equal(nextVersion('1.2.4-beta.1','beta'),'1.2.4-beta.2')
+  assert.equal(nextVersion('1.2.4-beta.2','patch'),'1.2.4')
+  assert.throws(() => nextVersion('1.2.4-beta.2','1.2.4-beta.1'))
+  assert.throws(() => versionPlan('1.2.3','beta',log,undefined,'v1.2.4'))
+})
