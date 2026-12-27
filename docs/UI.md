@@ -1,6 +1,6 @@
 # 界面布局与通用组件
 
-页面放在 `frontend/src/features/<功能名>/`，在 [pages.ts](../frontend/src/app/pages.ts) 中注册。应用框架负责品牌、页面标题、导航、主题、更新提示和内容滚动。页面只需要提供业务内容。第一项是启动页，列表为空时显示设置。
+页面放在 `frontend/src/features/<功能名>/`，在 [pages.ts](../frontend/src/app/pages.ts) 中注册。应用框架负责品牌、页面标题、导航、主题、更新提示和内容滚动。页面只需要提供业务内容。第一项是启动页，列表为空时显示概览或任务中心。
 
 ## 添加一个可筛选的表格
 
@@ -55,3 +55,38 @@ const matches = computed(() => projects.value.filter(p => p.name.includes(query.
 - 侧栏在窗口宽度不超过 760 像素时自动收为图标。恢复较大尺寸后沿用用户的折叠偏好。为长文本设置换行策略，在 520 × 480 的最小窗口下检查操作区。
 - 页面切换时会保留已注册页面的草稿。长时间运行的任务应由 Rust 管理，页面重新显示时读取当前状态。
 - 操作完成可用短暂提示。需要用户处理的错误应留在相关控件或面板附近，并提供下一步操作。
+
+## 导航与外观
+
+`app/navigation.ts` 根据模块清单组装页面。Vue Router 使用 hash 路由，支持后退和前进。按 `Ctrl+K` 打开命令面板，输入页面名称，使用方向键选择，回车打开，Esc 取消。单页布局隐藏导航栏，标题栏保留搜索入口。页面实例由 KeepAlive 缓存，重启后不恢复草稿。
+
+任务中心和文件工作台使用同一个 Pinia store。主窗口统一监听任务事件，下载通过独立通道更新对应行。任务列表按状态或名称筛选，每页显示 6 项。没有总大小时，只有正在传输的条目显示不定进度。下载管理、串口、WebSocket、缓存和 SQLite 都有独立页面。
+
+模板的创建向导支持通用工具、下载器、串口调试和设备管理四种预设。保存预设会覆盖本机上次保存的一份预设。只保留模块、示例开关、配色、启动页开关和显示选项。名称、目录、图标路径、更新地址和口令均不会写入预设。
+
+可在模板仓库用命令行设置相同的初始值。
+
+```powershell
+npm run create -- --name desk-notes --modules downloads,cache --home downloads --layout top --density compact --radius 10 --titlebar custom --effect mica
+```
+
+| 参数 | 可选值 | 默认值 |
+| --- | --- | --- |
+| `--layout` | `sidebar`、`top`、`single` | `sidebar` |
+| `--density` | `compact`、`normal`、`spacious` | `normal` |
+| `--radius` | 0 至 24 的整数 | 13 |
+| `--home` | `auto`、`home`、`settings`、`files`、`logs`、`downloads`、`serial`、`websocket`、`cache`、`sqlite` | `auto` |
+| `--titlebar` | `native`、`custom` | `native` |
+| `--effect` | `none`、`mica`、`acrylic` | `none` |
+
+初始值位于 `frontend/display.json`。首页未启用或选用 `auto` 时会打开列表首项。生成器还会将材质写入 `src-tauri/tauri.conf.json` 的主窗口配置。Mica 需要 Windows 11，实际显示效果受系统设置影响。自定义标题栏在正常界面加载后才会接管窗口，恢复界面沿用系统标题栏。
+
+设置中的配色、布局和命令面板快捷键单独保存在当前应用的本机 WebView 存储，不参与设置备份。命令面板支持录制 Ctrl + Shift + 字母组合，始终保留 Ctrl + K。全局唤起仍由桌面模块管理。
+
+## 更多组件
+
+- `CommandPalette` 接受 `items` 和 `shortcut`，通过 `select` 返回页面或动作 ID。可调用 `open()`。
+- `DisplayOptions` 通过三个命名的 v-model 复用布局、密度和圆角。接入方式见设置中的 `Appearance.vue`。
+- `UiDataTable` 面向首列为唯一键的字符串数组，支持搜索、排序、分页、全选筛选结果和批量操作。调用方负责处理 `remove` 事件和删除确认。批量删除逐条执行，遇错停止，已经删除的记录无法恢复。
+- `UiShortcut` 录入应用内快捷键，`UiCode` 显示带行号的纯文本，`UiTerminal` 用定高虚拟列表显示接收区并支持跟随最新输出。
+- `UiSplitPane` 的 `first` 和 `second` 插槽用于双栏内容，可拖动分隔条或用方向键调宽，双击平分，窄窗口自动堆叠。

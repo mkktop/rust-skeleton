@@ -58,11 +58,14 @@ pub fn run() {
                 #[cfg(debug_assertions)]
                 creator::creator_pick,
                 #[cfg(debug_assertions)]
+                creator::creator_environment,
+                #[cfg(debug_assertions)]
                 creator::creator_generate,
                 // creator:end
                 commands::settings::load_settings,
                 commands::settings::save_settings,
                 desktop::desktop_info,
+                desktop::window_control,
                 #[cfg(feature = "http-client")]
                 commands::http::check_service,
                 #[cfg(all(windows, feature = "credentials"))]

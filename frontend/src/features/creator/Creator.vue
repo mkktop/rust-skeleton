@@ -3,7 +3,13 @@ import { computed, onDeactivated, reactive, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { locale } from '../../shared/i18n'
 import { preview } from '../../shared/desktop'
-import { copyText } from '../../shared/ui/toast'
+import { preset, resolveModules } from './preset'
+import DisplayOptions from '../../shared/ui/DisplayOptions.vue'
+import LayoutPreview from './LayoutPreview.vue'
+import display from '../../../display.json'
+import { copyText, toast } from '../../shared/ui/toast'
+import UiSplitPane from '../../shared/ui/UiSplitPane.vue'
+import UiCode from '../../shared/ui/UiCode.vue'
 import UiIcon from '../../shared/ui/UiIcon.vue'
 import UiSwitch from '../../shared/ui/UiSwitch.vue'
 import mark from '../../assets/mark.svg?raw'
@@ -28,7 +34,7 @@ const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
 const initial = () => ({
   name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
-  example: false, git: false, url: '', keygen: false, splash: true, tagline: '',
+  display: { ...display }, example: false, git: false, url: '', keygen: false, splash: true, tagline: '',
 })
 const form = reactive(initial())
 const step = ref(0)
@@ -43,6 +49,7 @@ const folder = ref('')
 const icon = ref('')
 const iconData = ref('')
 const night = ref(false)
+const layoutTab = ref(false)
 const password = ref('')
 const confirm = ref('')
 const busy = ref(false)
@@ -61,21 +68,65 @@ function clearSecret() { password.value = confirm.value = '' }
 onDeactivated(clearSecret)
 watch(() => form.url, url => { if (!url) form.keygen = false })
 watch(() => form.keygen, clearSecret)
-function changeFeature(key: string, checked: boolean) {
-  const chosen = new Set(form.modules)
-  function enable(name: string) {
-    if (chosen.has(name)) return
-    chosen.add(name)
-    dependencies[name]?.forEach(enable)
-  }
-  function disable(name: string) {
-    if (!chosen.delete(name)) return
-    for (const other of chosen) if (dependencies[other]?.includes(name)) disable(other)
-  }
-  if (checked) enable(key)
-  else disable(key)
-  form.modules = all.filter(k => chosen.has(k))
+const search = ref('')
+const categories = computed(() => [
+  [tr('窗口与系统','Window and system'), ['single-instance','window-state','tray','autostart','shortcut','notifications','multi-window','onboarding']],
+  [tr('文件与任务','Files and tasks'), ['drop-files','file-tools','tasks','downloads']],
+  [tr('网络与设备','Network and devices'), ['http-client','credentials','serial','websocket']],
+  [tr('数据与诊断','Data and diagnostics'), ['cache','sqlite','settings-transfer','log-viewer']],
+] as const)
+const groups = computed(() => categories.value.map(([title, ids]) => ({
+  title, choices:features.filter(row => ids.some(k => k === row[0]) &&
+    [...row, title].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())),
+})).filter(g => g.choices.length))
+const scenarios = computed(() => [
+  [tr('通用工具','General'), [...basic, 'tray','settings-transfer','onboarding'], 'home'],
+  [tr('下载器','Downloader'), [...basic, 'downloads','tray','notifications','multi-window'], 'downloads'],
+  [tr('串口调试','Serial console'), [...basic,'serial','cache'], 'serial'],
+  [tr('设备管理','Device manager'), [...basic,'serial','websocket','sqlite','credentials'], 'home'],
+] as const)
+const homes = computed(() => [
+  ['auto',tr('首个业务页','First page')], ['home',tr('概览','Overview')], ['settings',tr('设置','Settings')],
+  ...features.filter(([key]) => form.modules.includes(key) && ['drop-files','log-viewer','serial','websocket','sqlite','cache','downloads'].includes(key))
+    .map(([key,zh,en]) => [key === 'drop-files' ? 'files' : key === 'log-viewer' ? 'logs' : key,tr(zh,en)]),
+])
+const homeTitle = computed(() => homes.value.find(([key]) => key === form.display.home)?.[1] ?? homes.value[0][1])
+watch(homes, choices => { if (!choices.some(([key]) => key === form.display.home)) form.display.home = 'auto' })
+function apply(keys: readonly string[], home = 'auto') {
+  form.modules = resolveModules([...keys], dependencies)
+  form.display.home = home
+  search.value = ''
 }
+function changeFeature(key: string, checked: boolean) {
+  form.modules = resolveModules(checked ? [...form.modules,key] : form.modules, dependencies, checked ? undefined : key)
+}
+function requires(key: string) {
+  return resolveModules([key], dependencies).filter(id => id !== key).map(id => {
+    const row = features.find(f => f[0] === id)!
+    return tr(row[1],row[2])
+  }).join(' + ')
+}
+const storageKey = 'rust-skeleton.creator.preferences.v1'
+function remember(save: boolean) {
+  try {
+    if (save) localStorage.setItem(storageKey, JSON.stringify(preset.parse(form)))
+    else {
+      const values = preset.parse(JSON.parse(localStorage.getItem(storageKey) ?? 'null'))
+      Object.assign(form, values)
+      apply(values.modules,values.display.home)
+    }
+    toast(save ? tr('预设已保存到本机','Preset saved locally') : tr('已应用预设','Preset applied'))
+  } catch { toast(tr('无法保存或读取有效预设','Could not save or load a valid preset'),true) }
+}
+const environment = ref<boolean[]>()
+const checkFailed = ref(false)
+async function inspect() {
+  environment.value = undefined
+  checkFailed.value = false
+  try { environment.value = await invoke<boolean[]>('creator_environment') }
+  catch { checkFailed.value = true }
+}
+watch(step, value => { if (value === 3 && !preview) void inspect() })
 async function pick(isIcon: boolean) {
   busy.value = true
   error.value = ''
@@ -145,7 +196,8 @@ async function next() {
 function reset() {
   Object.assign(form, initial())
   clearSecret()
-  night.value = false
+  search.value = ''
+  night.value = layoutTab.value = false
   icon.value = iconData.value = created.value = error.value = ''
   step.value = 0
 }
@@ -158,7 +210,7 @@ function reset() {
     <p>{{ created }}</p>
     <p v-if="form.keygen">{{ tr('请单独备份私钥和口令。私钥位于', 'Back up the password and private key separately. Key location') }} ~/.tauri/{{ identifier }}.key</p>
     <p>{{ tr('复制命令，关闭模板开发程序以释放端口 1420，再在 PowerShell 中运行。', 'Copy the commands, stop the template dev app to free port 1420, then run them in PowerShell.') }}</p>
-    <pre>{{ commands }}</pre>
+    <UiCode :text="commands" :label="tr('启动命令','Start commands')"/>
     <div class="row">
       <button class="primary" @click="copyText(commands, tr('启动命令已复制', 'Commands copied'))"><UiIcon name="copy" />{{ tr('复制启动命令', 'Copy commands') }}</button>
       <button class="outline" @click="reset">{{ tr('再建一个', 'Create another') }}</button>
@@ -201,7 +253,11 @@ function reset() {
             <p id="name-hint">{{ tr('项目名使用小写字母、数字和连字符。将在所选目录下创建同名文件夹。', 'Use lowercase letters, digits and hyphens. A subfolder with the project name will be created.') }}</p>
           </template>
           <template v-else-if="step === 1">
-            <div class="identity">
+            <div class="row brand-tabs">
+              <button type="button" :aria-pressed="!layoutTab" @click="layoutTab = false">{{ tr('图标与启动页','Icon and splash') }}</button>
+              <button type="button" :aria-pressed="layoutTab" @click="layoutTab = true">{{ tr('布局与窗口','Layout and window') }}</button>
+            </div>
+            <div v-if="!layoutTab" class="identity">
               <div class="options">
                 <div class="field">
                   {{ tr('应用图标', 'App icon') }}
@@ -248,20 +304,50 @@ function reset() {
                 </div>
               </div>
             </div>
+            <div v-else class="identity">
+              <div class="options">
+                <DisplayOptions v-model:layout="form.display.layout" v-model:density="form.display.density" v-model:radius="form.display.radius"/>
+                <div class="grid">
+                  <label>{{ tr('标题栏','Title bar') }}
+                    <select v-model="form.display.titlebar"><option value="native">{{ tr('系统','Native') }}</option><option value="custom">{{ tr('自定义','Custom') }}</option></select>
+                  </label>
+                  <label>{{ tr('窗口材质','Backdrop') }}
+                    <select v-model="form.display.effect"><option value="none">{{ tr('纯色','Solid') }}</option><option value="mica">Mica</option><option value="acrylic">Acrylic</option></select>
+                  </label>
+                </div>
+              </div>
+              <LayoutPreview :options="form.display" :name="product" :title="homeTitle" :logo="logo" :color="accent" :dark="night"/>
+            </div>
           </template>
           <template v-else-if="step === 2">
             <div class="row presets">
               <h2>{{ tr('桌面模块', 'Desktop modules') }} · {{ form.modules.length }}/{{ all.length }}</h2>
               <button v-for="[label, keys] in [[tr('精简','Minimal'), []], [tr('推荐','Recommended'), basic], [tr('全部','All'), all]] as const"
-                :key="label" class="outline" type="button" @click="form.modules = [...keys]">{{ label }}</button>
+                :key="label" class="outline" type="button" @click="apply(keys)">{{ label }}</button>
             </div>
-            <div class="features">
-              <label v-for="[key, zh, en] in features" :key="key" :title="key">
-                <input type="checkbox" :checked="form.modules.includes(key)" @change="changeFeature(key, ($event.target as HTMLInputElement).checked)">
-                {{ tr(zh, en) }}
+            <div class="row presets">
+              <button v-for="[label,keys,home] in scenarios" :key="label" type="button" class="outline" @click="apply(keys,home)">{{ label }}</button>
+              <button type="button" @click="remember(true)">{{ tr('保存预设','Save preset') }}</button>
+              <button type="button" @click="remember(false)">{{ tr('载入预设','Load preset') }}</button>
+            </div>
+            <div class="grid">
+              <label>{{ tr('搜索模块','Search modules') }}
+                <input v-model="search" type="search" :placeholder="tr('名称或关键词','Name or keyword')" @keydown.enter.prevent>
+              </label>
+              <label>{{ tr('启动首页','Start page') }}
+                <select v-model="form.display.home"><option v-for="[key,label] in homes" :key="key" :value="key">{{ label }}</option></select>
               </label>
             </div>
-            <p>{{ tr('SQLite 历史依赖后台任务和文件拖放，勾选时会自动同步。', 'SQLite history includes background jobs and file drop. Dependencies stay in sync.') }}</p>
+            <p v-if="!groups.length">{{ tr('没有匹配的模块','No matching modules') }}</p>
+            <section v-for="group in groups" :key="group.title">
+              <h3>{{ group.title }}</h3>
+              <div class="features">
+                <label v-for="[key, zh, en] in group.choices" :key="key" :title="key">
+                  <input type="checkbox" :checked="form.modules.includes(key)" :aria-label="tr(zh,en)" @change="changeFeature(key, ($event.target as HTMLInputElement).checked)">
+                  <span>{{ tr(zh, en) }}<small v-if="requires(key)">{{ tr('含 ','Includes ') }}{{ requires(key) }}</small></span>
+                </label>
+              </div>
+            </section>
             <label class="check"><input type="checkbox" v-model="form.example">{{ tr('保留文本统计示例', 'Include the text analysis example') }}</label>
           </template>
           <template v-else>
@@ -270,6 +356,19 @@ function reset() {
               <p>{{ identifier }} · {{ form.modules.length }} {{ tr('个可选模块', 'modules') }}</p>
               <p v-if="folder">{{ target }}</p>
             </div>
+            <UiSplitPane>
+              <template #first><LayoutPreview :options="form.display" :name="product" :title="homeTitle" :logo="logo" :color="accent" :dark="night"/></template>
+              <template #second><div v-if="!preview" class="options">
+                <h2>{{ tr('开发环境','Environment') }}</h2>
+                <p v-if="checkFailed">{{ tr('环境检查失败','Check failed') }}</p>
+                <p v-else-if="!environment">{{ tr('正在检查…','Checking…') }}</p>
+                <div v-else class="checks">
+                  <span v-for="(tool,i) in ['Node.js','Cargo','Git','Tauri CLI']" :key="tool">{{ tool }} {{ environment[i] ? '✓' : tr('未找到','missing') }}</span>
+                </div>
+                <button type="button" class="outline" @click="inspect">{{ tr('重新检查','Check again') }}</button>
+              </div>
+              <p v-else>{{ tr('环境检查仅在桌面端可用。','Environment checks require the desktop app.') }}</p></template>
+            </UiSplitPane>
             <label class="check"><input type="checkbox" v-model="form.git">{{ tr('初始化 Git 仓库', 'Initialize a Git repository') }}</label>
             <label>{{ tr('R2 公开更新目录（选填）', 'Public R2 update directory (optional)') }}<input v-model.trim="form.url" placeholder="https://updates.example.com/my-tool/" spellcheck="false"></label>
             <label class="check"><input type="checkbox" :disabled="!form.url" v-model="form.keygen">{{ tr('生成应用专属签名密钥', 'Generate a signing key pair') }}</label>
@@ -282,6 +381,7 @@ function reset() {
         </fieldset>
       </div>
       <p v-if="error" role="alert">{{ error }}</p>
+      <progress v-if="busy && step === 3" :aria-label="tr('正在生成项目','Generating project')"/>
       <footer>
         <button v-if="step" type="button" :disabled="busy" @click="step--"><UiIcon name="back"/>{{ tr('上一步','Back') }}</button>
         <span v-else class="local"><UiIcon name="lock" />{{ tr('仅在本地创建', 'Local files only') }}</span>

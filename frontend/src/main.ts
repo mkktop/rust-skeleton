@@ -20,7 +20,7 @@ function report(kind: Fault) {
 window.addEventListener('error', () => report('script'))
 window.addEventListener('unhandledrejection', () => report('rejection'))
 
-function mount(view: Component, props = {}) {
+function mount(view: Component, props = {}, install?: typeof import('./app/install').install) {
   const app = createApp(view, props)
   let failed = false
   app.config.errorHandler = (cause, instance, info) => {
@@ -36,6 +36,7 @@ function mount(view: Component, props = {}) {
       })
     }
   }
+  install?.(app)
   app.mount('#app')
   if (!preview && !failed) requestAnimationFrame(() => { void invoke('ui_ready').catch(() => {}) })
 }
@@ -43,11 +44,12 @@ function mount(view: Component, props = {}) {
 async function loadView() {
   const startup = preview ? undefined : await invoke<Startup>('startup_info')
   if (startup?.safeMode) return { view: Recovery, props: { interrupted: startup.interrupted } }
+  const { install } = await import('./app/install')
   if (__MULTI_WINDOW__ && !preview && (await import('@tauri-apps/api/webviewWindow')).getCurrentWebviewWindow().label === 'companion') {
-    return { view: (await import('./features/tools/Companion.vue')).default, props: {} }
+    return { view: (await import('./features/tools/Companion.vue')).default, props: {}, install }
   }
   const { default: App } = await import('./app/App.vue')
-  return { view: App, props: {} }
+  return { view: App, props: {}, install }
 }
 
 async function start() {
@@ -57,8 +59,8 @@ async function start() {
     const timeout = new Promise<never>((_, reject) => {
       timer = window.setTimeout(() => reject(new Error('Startup timeout')), 15000)
     })
-    const { view, props } = await Promise.race([loadView(), timeout])
-    mount(view, props)
+    const { view, props, install } = await Promise.race([loadView(), timeout])
+    mount(view, props, install)
   } catch {
     report('startup')
     mount(Recovery, { failed: true })

@@ -316,3 +316,23 @@ pub async fn recent_logs(
         .map(str::to_owned)
         .collect())
 }
+
+#[tauri::command]
+pub fn window_control(window: tauri::WebviewWindow, action: &str) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("WINDOW");
+    }
+    match action {
+        "custom" => window.set_decorations(false),
+        "drag" => window.start_dragging(),
+        "minimize" => window.minimize(),
+        "maximize" => match window.is_maximized() {
+            Ok(true) => window.unmaximize(),
+            Ok(false) => window.maximize(),
+            Err(err) => Err(err),
+        },
+        "close" => window.close(),
+        _ => return Err("WINDOW"),
+    }
+    .map_err(|_| "WINDOW")
+}

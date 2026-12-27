@@ -10,7 +10,7 @@ import { source } from './r2.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
-const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules', 'accent', 'tagline']
+const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
 const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
 const catalog = JSON.parse(readFileSync(join(root, 'frontend/modules.json'), 'utf8'))
 const preset = catalog.recommended.join(',')
@@ -68,6 +68,19 @@ function validate(o) {
   if (o.icon && (!/\.(svg|png)$/i.test(o.icon) || !lstatSync(o.icon).isFile())) throw Error('请选择 PNG 或 SVG 文件')
   if (o.keygen && !o['r2-url']) throw Error('生成签名密钥前请提供 --r2-url')
   if (o['r2-url']) source(o['r2-url'])
+  const display = json(join(root,'frontend/display.json'))
+  for (const key of Object.keys(display)) display[key] = o[key] ?? o.display?.[key] ?? display[key]
+  const choices = {
+    layout:['sidebar','top','single'], density:['compact','normal','spacious'], titlebar:['native','custom'],
+    home:['auto','home','files','logs','settings','downloads','serial','websocket','cache','sqlite'],
+    effect:['none','mica','acrylic'],
+  }
+  for (const [key,values] of Object.entries(choices)) {
+    if (!values.includes(display[key])) throw Error('请使用有效的 ' + key + ' 参数')
+  }
+  if (!/^([0-9]|1[0-9]|2[0-4])$/.test(String(display.radius))) throw Error('请使用 0 至 24 的圆角')
+  display.radius = Number(display.radius)
+  o.display = display
   const selected = o.modules ?? preset
   o.modules = selected === 'all' ? modules : selected === 'none' ? [] :
     [...new Set(selected.split(',').map(s => s.trim()))]
@@ -152,10 +165,12 @@ async function render(o, dir, key) {
     fn(obj)
     writeJson(dest(file), obj)
   }
+  edit('.github/workflows/windows.yml', text => text.split('  # Generated projects omit')[0].trimEnd() + '\n')
   const ui = o.name + '-frontend'
   configure('package.json', pkg => {
     pkg.name = o.name
     delete pkg.scripts.create
+    delete pkg.scripts['test:unit']
     delete pkg.scripts['test:matrix']
     delete pkg.scripts['test:create']
   })
@@ -169,6 +184,10 @@ async function render(o, dir, key) {
   configure('src-tauri/tauri.conf.json', cfg => {
     cfg.productName = cfg.app.windows[0].title = o.product
     cfg.identifier = o.id
+    if (o.display.effect !== 'none') {
+      cfg.app.windows[0].transparent = true
+      cfg.app.windows[0].windowEffects = { effects:[o.display.effect] }
+    }
   })
   const workspace = parse(read(dest('Cargo.toml')))
   const templateVersion = workspace.workspace.package.version
@@ -198,6 +217,7 @@ async function render(o, dir, key) {
   const mark = 'frontend/src/assets/mark' + (o.icon ? extname(o.icon).toLowerCase() : '.svg')
   if (o.icon) copyFileSync(o.icon, dest(mark))
   else edit(mark, svg => svg.replace('#5454db', accents[o.accent]?.[0] || o.accent))
+  writeJson(dest('frontend/display.json'), o.display)
   writeJson(dest('frontend/brand.json'), {
     icon: 'mark' + extname(mark), accent: o.accent, splash: !o['no-splash'],
     tagline: o['no-splash'] ? '' : o.tagline.trim(),
@@ -245,7 +265,7 @@ try {
     o['skip-check'] = true
     if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
   }
-  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--tagline 副标题] [--no-splash] [--icon 路径] [--r2-url HTTPS目录] [--keygen] [--git] [--skip-check]')
+  if (o.help) console.log('npm run create -- --name my-tool [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--r2-url HTTPS目录] [--keygen] [--git] [--skip-check]')
   else {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name

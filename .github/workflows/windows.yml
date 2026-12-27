@@ -21,7 +21,7 @@ jobs:
       - run: rustup component add rustfmt clippy
       - run: npm ci
       - run: npm run check
-      - run: npm run test:matrix --if-present
+      - run: npm run test:unit --if-present
       - run: npm run test:create --if-present
       - run: npm run test:release
       - run: npm run release:plan
@@ -45,3 +45,26 @@ jobs:
           name: nsis
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+  # Generated projects omit this template-only job.
+  generated:
+    name: generated (${{ matrix.preset }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [none, recommended, all]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: generated-${{ matrix.preset }}
+      - run: rustup component add rustfmt
+      - run: npm ci
+      - run: npm run test:matrix -- ${{ matrix.preset }}
