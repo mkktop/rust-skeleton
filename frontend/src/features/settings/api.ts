@@ -1,28 +1,12 @@
-import type { Locale } from '../../shared/i18n'
 import { call, preview } from '../../shared/desktop'
-
-export interface Preferences {
-  locale: Locale
-  theme: 'system' | 'light' | 'dark'
-  collapsed: boolean
-  checkOnStartup: boolean
-  shortcut: boolean
-  notifyOnFinish: boolean
-}
-
-export interface SettingsInfo {
-  preferences: Preferences
-  damaged: boolean
-  configPath: string
-  logDir: string | null
-  version: string
-  updatesEnabled: boolean
-}
+import type { Preferences, SettingsInfo } from '../../shared/contracts'
+export type { Preferences, SettingsInfo } from '../../shared/contracts'
 
 export const defaults: Preferences = {
   theme: 'system', locale: 'zh-CN', collapsed: false, checkOnStartup: false, shortcut: false, notifyOnFinish: false,
 }
-const previewKey = 'rust-skeleton.preview.v1'
+import config from '../../../../src-tauri/tauri.conf.json'
+const previewKey = config.identifier + '.preview.v1'
 
 export async function loadSettings(): Promise<SettingsInfo> {
   if (!preview) return call<SettingsInfo>('load_settings', {})

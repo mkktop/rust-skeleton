@@ -1,5 +1,6 @@
+import { parse, stringify } from 'smol-toml'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, lstatSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync, lstatSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, extname, join, resolve, relative, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -11,8 +12,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
 const strings = ['name', 'product', 'id', 'version', 'dir', 'r2-url', 'icon', 'modules', 'accent', 'tagline']
 const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
-const preset = 'single-instance,window-state,log-viewer'
-const modules = JSON.parse(readFileSync(join(root, 'src-tauri/Cargo.toml'), 'utf8').match(/^default = (\[.*\])/m)[1])
+const catalog = JSON.parse(readFileSync(join(root, 'frontend/modules.json'), 'utf8'))
+const preset = catalog.recommended.join(',')
+const modules = catalog.features.map(([key]) => key)
 const flags = ['example', 'keygen', 'git', 'skip-check', 'no-splash', 'help']
 const options = Object.fromEntries([...strings, ...flags].map(key => [key,
   { type: strings.includes(key) ? 'string' : 'boolean' }]))
@@ -84,12 +86,41 @@ async function scaffold(o) {
   if (o.keygen && (existsSync(key) || existsSync(key + '.pub'))) throw Error('已有同名密钥，已停止，未覆盖文件')
   if (existsSync(dir)) throw Error('目标目录已存在，请使用新目录')
   mkdirSync(dirname(dir), { recursive: true })
-  mkdirSync(dir)
+  const stage = mkdtempSync(join(dirname(dir), '.scaffold-'))
+  try {
+    await render(o, stage, key)
+    if (existsSync(dir)) throw Error('目标目录已存在，请使用新目录')
+    renameSync(stage, dir)
+  } finally {
+    // Only remove this invocation's private staging directory. Keys live outside it.
+    rmSync(stage, { recursive: true, force: true, maxRetries: 4 })
+  }
+  console.log('已创建 ' + dir)
+}
+
+function sections(source, example) {
+  const output = []
+  let block = null
+  for (const line of source.split(/\r?\n/)) {
+    const marker = line.trim()
+    if (marker === '// creator:start' || marker === '// example:start') {
+      if (block) throw Error('模板区段不能嵌套')
+      block = marker.split(':')[0]
+    } else if (marker === '// creator:end' || marker === '// example:end') {
+      if (marker !== block + ':end') throw Error('模板区段不匹配')
+      block = null
+    } else if (!block || (block === '// example' && example)) output.push(line)
+  }
+  if (block) throw Error('模板区段未结束')
+  return output.join('\n')
+}
+
+async function render(o, dir, key) {
   const dest = path => join(dir, path)
   function run(command, args, quiet = false) {
     const result = spawnSync(command, args, { cwd: dir, stdio: quiet ? ['inherit', 'ignore', 'pipe'] : 'inherit' })
     if (result.error) throw result.error
-    if (result.status !== 0) throw Error((result.stderr?.toString() || command + ' 执行失败') + '\n请检查 ' + dir)
+    if (result.status !== 0) throw Error((result.stderr?.toString() || command + ' 执行失败'))
   }
 
   function copy(path) {
@@ -102,12 +133,12 @@ async function scaffold(o) {
       for (const entry of readdirSync(from)) {
         if (!entry.startsWith('.') && entry !== 'node_modules') copy(path + '/' + entry)
       }
-    } else if (stat.isFile() && /\.(toml|rs|ts|css|vue|svg|html|json|mjs|md|lock|yml|gitignore)$/.test(path)) {
+    } else if (stat.isFile() && (path === 'LICENSE' || /\.(toml|rs|ts|css|vue|svg|html|json|mjs|md|lock|yml|gitignore|tpl)$/.test(path))) {
       mkdirSync(dirname(dest(path)), { recursive: true })
       copyFileSync(from, dest(path))
     }
   }
-  for (const file of ['.gitignore', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
+  for (const file of ['.gitignore', 'LICENSE', 'frontend/modules.json', 'scripts/add.mjs', 'scripts/templates', 'scripts/contracts.mjs', 'scripts/upgrade.mjs', 'scripts/check.mjs', 'docs/MODULES.md', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
     'frontend/index.html', 'frontend/src', 'frontend/package.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts',
     'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
     'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs',
@@ -125,6 +156,7 @@ async function scaffold(o) {
   configure('package.json', pkg => {
     pkg.name = o.name
     delete pkg.scripts.create
+    delete pkg.scripts['test:matrix']
     delete pkg.scripts['test:create']
   })
   configure('frontend/package.json', pkg => { pkg.name = ui })
@@ -138,21 +170,31 @@ async function scaffold(o) {
     cfg.productName = cfg.app.windows[0].title = o.product
     cfg.identifier = o.id
   })
-  edit('Cargo.toml', s => s.replace(/^version = ".*"/m, 'version = "' + o.version + '"'))
-  edit('Cargo.lock', s => s.replace(/name = "(rust-skeleton|app-core)"\r?\nversion = "[^"]+"/g,
-    (_, name) => 'name = "' + (name === 'app-core' ? name : o.name) + '"\nversion = "' + o.version + '"'))
-  edit('src-tauri/Cargo.toml', s => s.replace('rust-skeleton', o.name)
-    .replace(/^default = .*$/m, 'default = ' + JSON.stringify(o.modules)) + '\n[lib]\nname = "desktop_app"\n')
-  edit('src-tauri/src/main.rs', s => s.replace('rust_skeleton::', 'desktop_app::'))
-  for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs']) {
-    edit(file, s => s.replace(/^[ \t]*\/\/ creator:start[\s\S]*?\/\/ creator:end\r?\n/gm, ''))
-  }
-  edit('frontend/src/features/settings/api.ts', s => s.replace('rust-skeleton.preview', o.id + '.preview'))
-  if (!o.example) {
-    for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs', 'src-tauri/src/commands/mod.rs', 'crates/app-core/src/lib.rs']) {
-      edit(file, s => s.split(/\r?\n/).filter(line => !/text_stats|TextStats/.test(line)).join('\n') || '\n')
+  const workspace = parse(read(dest('Cargo.toml')))
+  const templateVersion = workspace.workspace.package.version
+  workspace.workspace.package.version = o.version
+  writeFileSync(dest('Cargo.toml'), stringify(workspace))
+  const desktop = parse(read(dest('src-tauri/Cargo.toml')))
+  const original = desktop.package.name
+  desktop.package.name = o.name
+  desktop.features.default = o.modules
+  desktop.lib = { name: 'desktop_app' }
+  writeFileSync(dest('src-tauri/Cargo.toml'), stringify(desktop))
+  edit('Cargo.lock', text => {
+    const lock = parse(text)
+    for (const pkg of lock.package) {
+      if (pkg.source || ![original, 'app-core'].includes(pkg.name)) continue
+      if (pkg.name === original) pkg.name = o.name
+      pkg.version = o.version
     }
+    lock.package.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name))
+    return '# This file is automatically @generated by Cargo.\n' + stringify(lock)
+  })
+  writeFileSync(dest('src-tauri/src/main.rs'), read(join(root, 'scripts/templates/main.rs.tpl')))
+  for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs', 'src-tauri/src/commands/mod.rs', 'crates/app-core/src/lib.rs']) {
+    edit(file, text => sections(text, o.example))
   }
+  writeJson(dest('template.json'), { version: templateVersion, modules: o.modules, example: !!o.example })
   const mark = 'frontend/src/assets/mark' + (o.icon ? extname(o.icon).toLowerCase() : '.svg')
   if (o.icon) copyFileSync(o.icon, dest(mark))
   else edit(mark, svg => svg.replace('#5454db', accents[o.accent]?.[0] || o.accent))
@@ -162,6 +204,25 @@ async function scaffold(o) {
   })
   run(process.execPath, [cli, 'icon', mark, '-o', 'src-tauri/icons'], true)
   const release = { baseUrl: o['r2-url'] ? source(o['r2-url']).href : '' }
+  writeFileSync(dest('CHANGELOG.md'), '# 更新日志\n\n## [未发布]\n\n## [' + o.version + ']\n\n- ' + o.product + ' 首次发布。\n')
+  writeFileSync(dest('README.md'), [
+    '# ' + o.product, '', '使用边界见 [LICENSE](LICENSE)。开发工具说明见 [模块指南](docs/MODULES.md)。', '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
+    '运行 npm ci 后使用 npm run dev 启动桌面应用。npm run web 可单独调试前端。', '',
+    '在 frontend/brand.json 修改主题色和启动页，参见[品牌与图标](docs/BRANDING.md)。', '',
+    '在 frontend/src/app/pages.ts 注册页面，参见[界面组件与示例](docs/UI.md)。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
+    '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md) 和 [业务基础设施](docs/SERVICES.md)。', '',
+    '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。参见[安全模式与诊断](docs/RELIABILITY.md)。', '',
+    '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
+  ].join('\n'))
+  run(process.execPath, [join(root, "scripts/contracts.mjs")])
+  run(process.execPath, [join(root, "scripts/upgrade.mjs"), "--init"])
+  if (o.git) run('git', ['init', '-b', 'main'])
+  if (!o['skip-check']) {
+    const npm = args => run(process.execPath, [process.env.npm_execpath, ...args])
+    npm(['ci', '--no-audit', '--no-fund'])
+    npm(['run', 'build:web'])
+    run('cargo', ['check', '--workspace', '--locked'])
+  }
   if (o.keygen) {
     mkdirSync(dirname(key), { recursive: true })
     console.log('私钥保存在 ' + key + '，请设置口令并安全备份。')
@@ -174,25 +235,6 @@ async function scaffold(o) {
     release.pubkey = read(key + '.pub').trim()
   }
   writeJson(dest('release.json'), release)
-  writeFileSync(dest('CHANGELOG.md'), '# 更新日志\n\n## [未发布]\n\n## [' + o.version + ']\n\n- ' + o.product + ' 首次发布。\n')
-  const templateVersion = read(join(root, 'Cargo.toml')).match(/^version = "(.+)"/m)[1]
-  writeFileSync(dest('README.md'), [
-    '# ' + o.product, '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
-    '运行 npm ci 后使用 npm run dev 启动桌面应用。npm run web 可单独调试前端。', '',
-    '在 frontend/brand.json 修改主题色和启动页，参见[品牌与图标](docs/BRANDING.md)。', '',
-    '在 frontend/src/app/pages.ts 注册页面，参见[界面组件与示例](docs/UI.md)。核心逻辑放在 crates/app-core，命令在 src-tauri/src/lib.rs 注册。', '',
-    '桌面模块选择见 src-tauri/Cargo.toml。使用方式见 [桌面模块](docs/DESKTOP.md) 和 [业务基础设施](docs/SERVICES.md)。', '',
-    '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。参见[安全模式与诊断](docs/RELIABILITY.md)。', '',
-    '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
-  ].join('\n'))
-  if (o.git) run('git', ['init', '-b', 'main'])
-  if (!o['skip-check']) {
-    const npm = args => run(process.execPath, [process.env.npm_execpath, ...args])
-    npm(['ci', '--no-audit', '--no-fund'])
-    npm(['run', 'build:web'])
-    run('cargo', ['check', '--workspace', '--locked'])
-  }
-  console.log('已创建 ' + dir)
 }
 
 const desktop = process.argv.length === 3 && process.argv[2] === '--desktop'

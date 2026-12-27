@@ -23,7 +23,7 @@ $env:APP_HEALTH_URL = 'https://api.example.com/status'
 npm run dev
 ```
 
-应用启动不会自动请求服务。点击「测试连接」才会发出 GET 请求。成功条件是 2xx 状态和不超过 1 MiB 的有效 JSON。未配置或地址无效时按钮禁用。地址不能包含登录信息、查询参数或片段。连接超时 5 秒，整体超时 15 秒，不跟随重定向。发布构建也需要配置同名变量。GitHub Actions 可在构建步骤的 `env` 中引用仓库变量。
+应用启动不会自动请求服务。点击「测试连接」才会发出 GET 请求。成功条件是 2xx 状态和不超过 1 MiB 的有效 JSON。未配置或地址无效时按钮禁用。地址不能包含登录信息、查询参数或片段。连接超时 5 秒，单次请求超时 15 秒，连接失败、超时或 5xx 最多重试两次，不跟随重定向。发布构建也需要配置同名变量。GitHub Actions 可在构建步骤的 `env` 中引用仓库变量。
 
 [HTTP 命令](../src-tauri/src/commands/http.rs) 复用一个 reqwest 客户端。添加业务接口时，在 Rust 端选定 URL，为响应定义实现 `Deserialize` 的结构体，调用 `get_json::<YourResponse>(url, None).await`，再把页面需要的字段返回前端。避免提供接受任意 URL 或请求头的通用 IPC 命令。该客户端与 R2 更新器各自独立。
 
@@ -46,4 +46,4 @@ npm run dev
 
 [数据库模块](../src-tauri/src/platform/database.rs) 以 SQLite `user_version` 记录任务数据库版本。首次打开旧数据库会接管原有 `scans` 表并保留记录。新迁移追加到 `MIGRATIONS` 末尾，避免改动已发布的顺序。多步迁移在同一事务中执行，失败回滚。发现高于当前代码的版本时拒绝写入。
 
-[语言表](../frontend/src/shared/i18n.ts) 使用中文原文作为键，`t('设置')` 随当前语言重新渲染。为新页面的导航项提供 `title` 和可选的 `titleEn`，动态标题或选项放进 Vue 的 `computed` 中。新增 Rust 错误时在语言表中补充错误码与英文提示。用户输入、文件名、日志正文和更新说明保留原文。
+[语言表](../frontend/src/shared/en.json) 使用中文原文作为键，`t('设置')` 随当前语言重新渲染。为新页面的导航项提供 `title` 和可选的 `titleEn`，动态标题或选项放进 Vue 的 `computed` 中。新增 Rust 错误时在 i18n.ts 中补充错误码与英文提示。用户输入、文件名、日志正文和更新说明保留原文。

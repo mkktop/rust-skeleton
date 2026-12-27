@@ -1,8 +1,8 @@
 import type { Component } from 'vue'
-// creator:start
 import { defineAsyncComponent } from 'vue'
-// creator:end
+// example:start
 import TextStats from '../features/text_stats/TextStats.vue'
+// example:end
 
 interface Page {
   title: string
@@ -13,7 +13,10 @@ interface Page {
 
 // Entries appear in sidebar order. The first page opens on launch.
 export const pages: Page[] = [
+  // pages:entries
+// example:start
   { title: '文本统计', titleEn: 'Text analysis', component: TextStats, icon: 'M4 6V4h16v2M12 4v16M8 20h8' },
+// example:end
 ]
 
 // creator:start

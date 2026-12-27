@@ -1,4 +1,7 @@
 import { defineConfig } from 'vite'
+import { existsSync, readFileSync } from 'node:fs'
+import { parse } from 'smol-toml'
+import catalog from './modules.json'
 import vue from '@vitejs/plugin-vue'
 import config from '../src-tauri/tauri.conf.json'
 import brand from './brand.json'
@@ -21,7 +24,18 @@ const splash = brand.splash ? [
   '<i aria-hidden="true"></i></div>',
 ].join('') : ''
 
+// Use Cargo's actual feature graph, including transitive feature dependencies.
+const features = parse(readFileSync(new URL('../src-tauri/Cargo.toml', import.meta.url), 'utf8')).features as Record<string, string[]>
+const namesOfModules = catalog.features.map(([name]) => name)
+const graph = Object.fromEntries(namesOfModules.map(name => [name, features[name].filter(dep => namesOfModules.includes(dep))]))
+const enabled = new Set(features.default)
+for (const name of enabled) for (const dependency of graph[name] ?? []) enabled.add(dependency)
 export default defineConfig({
+  define: {
+    __GENERATED__: existsSync(new URL('../template.json', import.meta.url)),
+    __DEPENDENCIES__: JSON.stringify(graph),
+    ...Object.fromEntries(namesOfModules.map(name => ['__' + name.toUpperCase().replaceAll('-', '_') + '__', enabled.has(name)])),
+  },
   plugins: [vue(), {
     name: 'desktop-brand',
     transformIndexHtml: {

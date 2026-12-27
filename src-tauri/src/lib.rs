@@ -34,6 +34,17 @@ pub fn run() {
                 app.manage(platform::LocalData::init(app.handle()));
                 app.manage(commands::updates::UpdateService::init(app.handle())?);
                 desktop::setup(app.handle());
+                #[cfg(feature = "multi-window")]
+                if let Some(main) = app.get_webview_window("main") {
+                    let handle = app.handle().clone();
+                    main.on_window_event(move |event| {
+                        if matches!(event, tauri::WindowEvent::Destroyed)
+                            && let Some(child) = handle.get_webview_window("companion")
+                        {
+                            let _ = child.close();
+                        }
+                    });
+                }
                 #[cfg(feature = "drop-files")]
                 files::setup(app.handle());
                 Ok(())
@@ -82,12 +93,42 @@ pub fn run() {
                 files::start_tasks,
                 #[cfg(feature = "tasks")]
                 files::cancel_task,
+                #[cfg(feature = "tasks")]
+                files::pause_task,
+                #[cfg(feature = "file-tools")]
+                files::pick_folder,
+                #[cfg(feature = "file-tools")]
+                files::copy_files,
                 #[cfg(feature = "sqlite")]
                 files::recent_results,
+                #[cfg(feature = "sqlite")]
+                files::records,
                 commands::updates::check_update,
                 commands::updates::download_update,
+                commands::updates::cancel_update,
                 commands::updates::install_update,
+                #[cfg(feature = "downloads")]
+                commands::downloads::download_sources,
+                #[cfg(feature = "downloads")]
+                commands::downloads::run_download,
+                #[cfg(feature = "downloads")]
+                commands::downloads::stop_download,
+                #[cfg(feature = "serial")]
+                commands::serial::ports,
+                #[cfg(feature = "serial")]
+                commands::serial::serial_send,
+                #[cfg(feature = "serial")]
+                commands::serial::serial_connect,
+                #[cfg(feature = "websocket")]
+                commands::socket::socket_send,
+                #[cfg(feature = "websocket")]
+                commands::socket::socket_connect,
+                #[cfg(feature = "multi-window")]
+                commands::windows::focus_window,
+                // pages:commands
+                // example:start
                 commands::text_stats::analyze_text,
+                // example:end
             ])
     };
     builder

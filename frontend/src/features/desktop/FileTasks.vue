@@ -9,17 +9,9 @@ import UiIcon from '../../shared/ui/UiIcon.vue'
 import type { Desktop } from './useDesktop'
 
 const props = defineProps<{ desktop: Desktop; selection: number; skipped: number }>()
-const labels = computed(() => ({ ready: t('待处理'), queued: t('排队中'), running: t('处理中'), done: t('已完成'),
+const labels = computed(() => ({ ready: t('待处理'), queued: t('排队中'), running: t('处理中'), paused: t('已暂停'), done: t('已完成'),
   cancelling: t('正在取消'), cancelled: t('已取消'), failed: t('读取失败') }))
-interface FileItem {
-  id: number
-  name: string
-  size: number
-  processed: number
-  status: keyof typeof labels.value
-  lines: number
-}
-
+import type { Item as FileItem } from '../../shared/contracts'
 const items = ref<FileItem[]>([])
 const history = ref<[string, number, number][]>([])
 const error = ref('')
@@ -31,21 +23,18 @@ const pending = computed(() => items.value.filter(f => ['ready', 'failed', 'canc
 const skipped = ref(props.skipped)
 const number = computed(() => new Intl.NumberFormat(locale.value))
 const size = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
-let timer: number | undefined
+const listeners: UnlistenFn[] = []
 let revision = 0
 let unlisten: UnlistenFn | undefined
 let disposed = false
 
 async function refresh() {
-  window.clearTimeout(timer)
   const request = ++revision
   try {
     const result = await invoke<FileItem[]>('list_files')
     if (disposed || request !== revision) return
     items.value = result
-    if (result.some(row => ['running', 'queued', 'cancelling'].includes(row.status))) {
-      timer = window.setTimeout(refresh, 200)
-    }
+    if (__TASKS__) void import('../tools/center').then(({ setFiles }) => { if (request === revision) setFiles(result) })
   } catch (cause) { error.value = errorMessage(cause) }
 }
 
@@ -63,12 +52,13 @@ async function readHistory() {
   }
 }
 
-async function action(command: 'clear_files' | 'start_tasks' | 'cancel_task' | 'pick_files', id?: number) {
+async function action(command: 'clear_files' | 'start_tasks' | 'cancel_task' | 'pick_files' | 'pause_task' | 'pick_folder' | 'copy_files', id?: number, paused?: boolean) {
   waiting.value = true
   error.value = ''
   if (command === 'clear_files') skipped.value = 0
   try {
-    await invoke(command, { id })
+    const count = await invoke<number>(command, { id, paused })
+    if (command === 'copy_files' && count != null) toast(t('已复制 {n} 个文件', count))
     await refresh()
   } catch (cause) { error.value = errorMessage(cause) }
   finally { waiting.value = false }
@@ -78,7 +68,19 @@ watch(() => props.selection, () => {
   skipped.value = props.skipped
   void refresh()
 })
+const fileTools = __FILE_TOOLS__
+import { toast } from '../../shared/ui/toast'
 onMounted(async () => {
+  if (props.desktop.tasks) {
+    try {
+      listeners.push(await listen<FileItem>('task-progress', ({ payload }) => {
+        const i = items.value.findIndex(item => item.id === payload.id)
+        if (i >= 0 && items.value[i].status === 'running') items.value[i] = payload
+      }))
+      listeners.push(await listen('tasks-changed', refresh))
+    } catch (cause) { error.value = errorMessage(cause) }
+    if (disposed) { listeners.forEach(stop => stop()); return }
+  }
   void refresh()
   if (props.desktop.sqlite) {
     try {
@@ -90,7 +92,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   disposed = true
-  window.clearTimeout(timer)
+  listeners.forEach(stop => stop())
   unlisten?.()
 })
 </script>
@@ -109,7 +111,11 @@ onUnmounted(() => {
     <span><b>{{ t('拖放文件到窗口，或点击选择') }}</b><small>{{ t('支持多个本地文件，最多 64 个') }}</small></span>
     <span class="pick"><UiIcon name="folder"/>{{ t('选择文件') }}</span>
   </button>
-  <div v-if="error" class="notice" role="alert">{{ error }}</div>
+  <div v-if="fileTools" class="actions">
+    <button class="outline" :disabled="waiting" @click="action('pick_folder')">{{ t('选择文件夹') }}</button>
+    <button class="outline" :disabled="waiting || !items.length" @click="action('copy_files')">{{ t('批量复制') }}</button>
+  </div>
+  <div v-if="error"  class="notice" role="alert">{{ error }}</div>
   <div v-if="skipped" class="notice">{{ t('已跳过 {n} 个项目，请检查重复文件、目录和数量上限。', skipped) }}</div>
   <section v-if="items.length" class="panel">
     <div class="panel-heading">
@@ -129,7 +135,9 @@ onUnmounted(() => {
         <td>{{ size(row.size) }}</td>
         <td v-if="desktop.tasks">
           <span :class="row.status"><UiIcon v-if="row.status === 'done'" name="check" />{{ row.status === 'done' ? number.format(row.lines) + ' ' + t('行') : labels[row.status] }}</span>
-          <button v-if="['queued', 'running'].includes(row.status)" :disabled="waiting"
+          <button v-if="['running','paused'].includes(row.status)" :disabled="waiting"
+            @click="action('pause_task', row.id, row.status === 'running')">{{ row.status === 'paused' ? t('继续') : t('暂停') }}</button>
+          <button v-if="['queued', 'running', 'paused'].includes(row.status)" :disabled="waiting"
             @click="action('cancel_task', row.id)">{{ t('取消') }}</button>
         </td>
       </template>

@@ -1,10 +1,7 @@
 import { call, preview } from '../../shared/desktop'
 
-export interface TextReport {
-  lineCount: number
-  charCount: number
-}
-
+import type { TextReport } from '../../shared/contracts'
+export type { TextReport } from '../../shared/contracts'
 export async function analyzeText(text: string): Promise<TextReport> {
   if (preview) {
     // Browser development only. Keep the preview aligned with str::lines().

@@ -7,8 +7,7 @@ import Recovery from './app/Recovery.vue'
 import './app/style.css'
 
 type Fault = 'vue' | 'script' | 'rejection' | 'startup'
-type Startup = { safeMode: boolean; interrupted: boolean; tracked: boolean }
-
+import type { Startup } from './shared/contracts'
 const reported = new Set<Fault>()
 function report(kind: Fault) {
   // Never send error messages, rejection reasons or stack traces through IPC.
@@ -44,6 +43,9 @@ function mount(view: Component, props = {}) {
 async function loadView() {
   const startup = preview ? undefined : await invoke<Startup>('startup_info')
   if (startup?.safeMode) return { view: Recovery, props: { interrupted: startup.interrupted } }
+  if (__MULTI_WINDOW__ && !preview && (await import('@tauri-apps/api/webviewWindow')).getCurrentWebviewWindow().label === 'companion') {
+    return { view: (await import('./features/tools/Companion.vue')).default, props: {} }
+  }
   const { default: App } = await import('./app/App.vue')
   return { view: App, props: {} }
 }

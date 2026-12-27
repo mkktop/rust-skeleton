@@ -13,9 +13,7 @@ const emit = defineEmits<{
 }>()
 
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'installing' | 'failed'
-interface Release { version: string; notes?: string }
-interface Progress { received: number; total: number | null }
-
+import type { Release, Progress } from '../../shared/contracts'
 const phase = ref<Phase>('idle')
 const release = ref<Release>()
 const progress = ref<Progress>({ received: 0, total: null })
@@ -64,7 +62,8 @@ onMounted(() => {
     <div class="line">
       <h2>{{ t('应用更新') }} <small>v{{ info.version }}</small></h2>
       <button class="outline" v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
-      <span v-else>{{ t('此构建未配置更新源') }}</span>
+      <button v-if="phase === 'downloading'" @click="invoke('cancel_update')">{{ t('取消下载') }}</button>
+      <span v-if="!info.updatesEnabled">{{ t('此构建未配置更新源') }}</span>
     </div>
     <template v-if="info.updatesEnabled">
       <div aria-live="polite">

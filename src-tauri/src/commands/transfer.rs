@@ -82,7 +82,11 @@ pub async fn import_settings(app: tauri::AppHandle) -> Result<Option<Preferences
     else {
         return Ok(None);
     };
-    load(file.path(), &app.config().identifier).map(Some)
+    tauri::async_runtime::spawn_blocking(move || {
+        load(file.path(), &app.config().identifier).map(Some)
+    })
+    .await
+    .map_err(|_| INVALID)?
 }
 
 #[tauri::command]
@@ -98,14 +102,18 @@ pub async fn export_settings(
     else {
         return Ok(false);
     };
-    write(
-        file.path(),
-        &Backup {
-            app_id: app.config().identifier.clone(),
-            version: 1,
-            preferences: input,
-        },
-    )?;
+    tauri::async_runtime::spawn_blocking(move || {
+        write(
+            file.path(),
+            &Backup {
+                app_id: app.config().identifier.clone(),
+                version: 1,
+                preferences: input,
+            },
+        )
+    })
+    .await
+    .map_err(|_| WRITE_FAILED)??;
     Ok(true)
 }
 

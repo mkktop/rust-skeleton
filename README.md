@@ -30,11 +30,13 @@
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
-用桌面向导或命令行生成独立的 **Windows x64** 应用。从 13 个桌面模块中选出需要的功能，设置图标、主题和启动页。生成的项目有自己的源码、应用标识、配置目录和发布脚本，可以独立维护。
+用桌面向导或命令行生成独立的 **Windows x64** 应用。从 20 个桌面模块中选出需要的功能，设置图标、主题和启动页。生成的项目有自己的源码、应用标识、配置目录和发布脚本，可以独立维护。
 
 <p align="center">
   <a href="docs/images/wizard.png"><img src="docs/images/wizard.png" width="760" alt="新建项目向导的品牌外观页，左侧选择图标和主题色，右侧实时预览批处理工具的启动页"></a>
 </p>
+
+**使用边界**　当前保留全部权利，公开可见不代表已授予使用或分发许可。详见 [LICENSE](LICENSE)。
 
 ## 快速开始
 
@@ -120,7 +122,7 @@ npm run dev
 
 ## 桌面模块
 
-模板开发版启用全部 13 个模块。生成新项目时，可以从三种预设开始。
+模板开发版启用全部 20 个模块。生成新项目时，可以从三种预设开始。
 
 - **精简**（`--modules none`）保留主题、设置、日志写入和更新机制，适合从空白页面开始。
 - **推荐**（默认）启用单实例、窗口记忆和日志查看器。
@@ -130,6 +132,9 @@ npm run dev
 
 | 场景 | Cargo feature | 功能 |
 | --- | --- | --- |
+| 文件与下载 | `file-tools` · `downloads` | 递归选择、批量复制、并发限速与断点续传 |
+| 设备与消息 | `serial` · `websocket` | 串口收发、WSS 心跳和自动重连 |
+| 应用体验 | `cache` · `multi-window` · `onboarding` | 本地缓存、任务辅助窗口和首次引导 |
 | 窗口管理 | `single-instance` · `window-state` | 再次启动时唤起已有窗口，恢复位置、大小和最大化状态 |
 | 常驻工具 | `tray` · `autostart` · `shortcut` | 隐藏到托盘、登录启动、全局快捷键唤起 |
 | 文件处理 | `drop-files` · `tasks` | 拖放或选择文件，排队处理，查看进度、取消和重试 |
@@ -157,6 +162,8 @@ flowchart LR
 ```
 
 ### 添加第一个业务页面
+
+在生成项目中运行 `npm run add -- page reports 报表 Reports`，即可注册前端页面、Rust 命令和核心库测试。修改 Rust 类型后运行 `npm run contracts` 和 `npm run check`。更多用法见[模块、通信与模板升级指南](docs/MODULES.md)。
 
 以「文本统计」为例，从 Rust 业务逻辑到 Vue 页面只需四步。
 

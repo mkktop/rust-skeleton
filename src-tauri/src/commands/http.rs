@@ -1,5 +1,5 @@
 use super::CommandError;
-use reqwest::{Client, Url, redirect::Policy};
+use reqwest::{Client, Url};
 use serde::de::DeserializeOwned;
 use std::{sync::OnceLock, time::Duration};
 
@@ -16,28 +16,12 @@ static CLIENT: OnceLock<Result<Client, CommandError>> = OnceLock::new();
 
 fn client() -> Result<&'static Client, CommandError> {
     CLIENT
-        .get_or_init(|| {
-            // The updater uses reqwest's rustls-no-provider feature and may be disabled.
-            if rustls::crypto::CryptoProvider::get_default().is_none() {
-                #[allow(
-                    deprecated,
-                    reason = "use the same TLS provider as tauri-plugin-updater 2"
-                )]
-                let _ = rustls::crypto::ring::default_provider().install_default();
-            }
-            Client::builder()
-                .https_only(true)
-                .redirect(Policy::none())
-                .connect_timeout(Duration::from_secs(5))
-                .timeout(Duration::from_secs(15))
-                .build()
-                .map_err(|_| REQUEST_FAILED)
-        })
+        .get_or_init(|| super::transport::client().map_err(|_| REQUEST_FAILED))
         .as_ref()
         .map_err(|_| REQUEST_FAILED)
 }
 
-fn endpoint(value: &str) -> Option<Url> {
+pub(super) fn endpoint(value: &str) -> Option<Url> {
     Url::parse(value).ok().filter(|u| {
         u.scheme() == "https"
             && u.has_host()
@@ -60,6 +44,7 @@ pub async fn get_json<T: DeserializeOwned>(
 ) -> Result<T, CommandError> {
     let mut request = client()?
         .get(url)
+        .timeout(Duration::from_secs(15))
         .header(reqwest::header::ACCEPT, "application/json");
     if let Some(token) = bearer {
         request = request.bearer_auth(token);
@@ -68,7 +53,7 @@ pub async fn get_json<T: DeserializeOwned>(
 }
 
 async fn execute<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, CommandError> {
-    let mut response = request.send().await.map_err(|e| {
+    let mut response = super::transport::get(request).await.map_err(|e| {
         if e.is_timeout() {
             CommandError {
                 code: "HTTP_TIMEOUT",
@@ -124,6 +109,7 @@ pub async fn check_service(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reqwest::redirect::Policy;
     use std::{
         io::{Read, Write},
         net::TcpListener,
