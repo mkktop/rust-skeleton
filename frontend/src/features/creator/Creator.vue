@@ -22,17 +22,10 @@ const colors = [
   ['indigo', '靛紫', 'Indigo'], ['ocean', '海蓝', 'Ocean'],
   ['jade', '松绿', 'Jade'], ['berry', '莓红', 'Berry'],
 ] as const
-const features = [
-  ['single-instance', '单实例', 'Single instance'], ['window-state', '记住窗口', 'Window state'],
-  ['log-viewer', '日志查看', 'Log viewer'], ['tray', '系统托盘', 'System tray'],
-  ['autostart', '开机启动', 'Launch at login'], ['shortcut', '全局快捷键', 'Global shortcut'],
-  ['notifications', '系统通知', 'Notifications'], ['drop-files', '文件拖放', 'File drop'],
-  ['tasks', '后台任务', 'Background jobs'], ['sqlite', 'SQLite 历史', 'SQLite history'],
-  ['settings-transfer', '设置备份', 'Settings backup'], ['http-client', 'HTTPS 客户端', 'HTTPS client'],
-  ['credentials', 'Windows 凭据', 'Windows credentials'],
-]
+import catalog from '../../../modules.json'
+import { dependencies } from '../../app/modules'
+const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
-const basic = all.slice(0, 3)
 const initial = () => ({
   name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
   example: false, git: false, url: '', keygen: false, splash: true, tagline: '',
@@ -70,15 +63,17 @@ watch(() => form.url, url => { if (!url) form.keygen = false })
 watch(() => form.keygen, clearSecret)
 function changeFeature(key: string, checked: boolean) {
   const chosen = new Set(form.modules)
-  if (checked) {
-    chosen.add(key)
-    if (key === 'sqlite') chosen.add('tasks')
-    if (chosen.has('tasks')) chosen.add('drop-files')
-  } else {
-    chosen.delete(key)
-    if (key === 'drop-files') chosen.delete('tasks')
-    if (!chosen.has('tasks')) chosen.delete('sqlite')
+  function enable(name: string) {
+    if (chosen.has(name)) return
+    chosen.add(name)
+    dependencies[name]?.forEach(enable)
   }
+  function disable(name: string) {
+    if (!chosen.delete(name)) return
+    for (const other of chosen) if (dependencies[other]?.includes(name)) disable(other)
+  }
+  if (checked) enable(key)
+  else disable(key)
   form.modules = all.filter(k => chosen.has(k))
 }
 async function pick(isIcon: boolean) {

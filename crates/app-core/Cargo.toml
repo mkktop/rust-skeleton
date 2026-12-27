@@ -6,3 +6,4 @@ publish.workspace = true
 
 [features]
 file-scan = []
+download = []

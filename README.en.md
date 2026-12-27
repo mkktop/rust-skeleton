@@ -30,7 +30,9 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-Generate a standalone **Windows x64** app from a desktop wizard or the command line. Choose from 13 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
+All rights reserved. Public visibility does not grant permission to reuse or distribute this code. See [LICENSE](LICENSE).
+
+Generate a standalone **Windows x64** app from a desktop wizard or the command line. Choose from 20 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
 
 <p align="center">
   <a href="docs/images/wizard-en.png"><img src="docs/images/wizard-en.png" width="760" alt="New project wizard showing icon and accent controls alongside a live preview of the Batch Tools splash screen"></a>
@@ -122,7 +124,7 @@ Run `npm run dev` from the template directory to try both examples. The screensh
 
 ## Desktop modules
 
-The template enables all 13 modules. Choose a preset when generating your app.
+The template enables all 20 modules. Choose a preset when generating your app.
 
 - **Minimal** (`--modules none`) keeps themes, preferences, logging and the updater.
 - **Recommended** (default) adds single instance, window state and a log viewer.
@@ -132,6 +134,9 @@ Pass `--modules` to choose a custom set. To change it later, edit the `default` 
 
 | Area | Cargo features | Behavior |
 | --- | --- | --- |
+| Files and downloads | `file-tools` · `downloads` | Recursive selection, batch copies, resumable and rate-limited downloads |
+| Devices and messages | `serial` · `websocket` | Serial text I/O, WSS heartbeat and reconnect |
+| App experience | `cache` · `multi-window` · `onboarding` | Local cache, companion window and welcome guide |
 | Window management | `single-instance` · `window-state` | Focus the running app and restore window position, size and maximized state |
 | Background utilities | `tray` · `autostart` · `shortcut` | Hide to tray, start at login and recall the window with a global shortcut |
 | File processing | `drop-files` · `tasks` | Drop or select files, queue work, track progress, cancel and retry |
@@ -159,6 +164,8 @@ flowchart LR
 ```
 
 ### Add a page
+
+Run `npm run add -- page reports 报表 Reports` in a generated project. It registers a Vue page, Rust command and core test. Run `npm run contracts` after changing IPC types and `npm run check` to verify translations and types. See [module and upgrade instructions](docs/MODULES.md).
 
 Follow the text analysis example from a pure Rust function to a working view.
 

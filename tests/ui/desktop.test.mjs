@@ -24,6 +24,7 @@ function desktopFixture(safeMode) {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
   window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
     transformCallback: () => 1,
     invoke: async (name, args) => {
       window.commands.push(name)
@@ -61,6 +62,11 @@ function desktopFixture(safeMode) {
         case 'store_credential': stored = !!args.input; return
         case 'delete_credential': stored = false; return
         case 'check_service': window.check = structuredClone(args); return
+        case 'download_sources': return ['https://example.invalid/notes.zip']
+        case 'run_download': return 'done'
+        case 'ports': return ['COM8']
+        case 'records': return args.action === 'save' ? [[args.key,args.value]] : []
+        case 'focus_window': return
         case 'list_files': return files.slice()
         case 'pick_files': files.push({ id: 4, name: '长文件名'.repeat(35) + '.txt', size: 7393024, status: 'ready' }); return
         case 'recent_results': {
@@ -108,7 +114,7 @@ before(async () => {
     root: fileURLToPath(new URL('../../frontend', import.meta.url)), configFile: false,
     preview: { host: '127.0.0.1', port: 0 },
   })
-  browser = await chromium.launch({ channel: 'msedge', headless: true })
+  browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'msedge' }), headless: true })
 })
 after(async () => {
   await browser?.close()
@@ -438,3 +444,29 @@ for (const [width, height] of [[520, 480], [960, 720], [1440, 900]]) {
     await page.getByText('2 / 3').waitFor()
   })
 }
+
+test('task center keeps transfers and cache state across navigation', async t => {
+  const { page, button } = await setup(t, 520, 480)
+  await button('任务中心').click()
+  await page.getByText('https://example.invalid/notes.zip', { exact: true }).waitFor()
+  await button('下载').click()
+  await page.getByText(/已完成 ·/).waitFor()
+  await button('刷新设备').click()
+  await page.waitForFunction(() => document.querySelector('option[value="COM8"]') || [...document.querySelectorAll('option')].some(n => n.text === 'COM8'))
+  await button('打开辅助窗口').click()
+  assert.ok(await page.evaluate(() => window.commands.includes('focus_window')))
+  for (const label of ['本地缓存','SQLite']) {
+    const area = page.locator('section').filter({ has: page.getByRole('heading', { name: label, exact: true }) })
+    await area.getByLabel('Key', { exact: true }).fill('draft')
+    await area.getByLabel('Value', { exact: true }).fill(label + ' demo')
+    await area.getByRole('button', { name: '写入' }).click()
+    await area.getByText(label + ' demo', { exact: true }).waitFor()
+  }
+  await fits(page)
+  await button('设置').click()
+  await button('任务中心').click()
+  await page.getByText('本地缓存 demo', { exact: true }).waitFor()
+  await page.getByText(/已完成 ·/).waitFor()
+  await button('清空').last().click()
+  assert.equal(await page.getByText('本地缓存 demo', { exact: true }).count(),0)
+})

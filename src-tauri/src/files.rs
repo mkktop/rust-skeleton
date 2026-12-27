@@ -12,6 +12,8 @@ pub enum Status {
     #[cfg(feature = "tasks")]
     Running,
     #[cfg(feature = "tasks")]
+    Paused,
+    #[cfg(feature = "tasks")]
     Cancelling,
     #[cfg(feature = "tasks")]
     Cancelled,
@@ -31,6 +33,9 @@ pub struct Item {
     status: Status,
     #[serde(skip)]
     path: PathBuf,
+    #[cfg(feature = "tasks")]
+    #[serde(skip)]
+    control: std::sync::Arc<app_core::task::Control>,
 }
 
 #[derive(Default)]
@@ -42,15 +47,27 @@ pub struct Queue {
 type Files = Mutex<Queue>;
 const MAX_FILES: usize = 64;
 
+// Files on removable and network drives may take seconds to stat.
+// Do this on the worker, before locking the queue shared with the UI.
+fn inspect(paths: &[PathBuf]) -> Vec<(&PathBuf, u64)> {
+    paths
+        .iter()
+        .filter_map(|path| {
+            let meta = path.metadata().ok()?;
+            meta.is_file().then_some((path, meta.len()))
+        })
+        .take(MAX_FILES * 2)
+        .collect()
+}
+
 impl Queue {
-    fn add(&mut self, paths: &[PathBuf]) -> usize {
+    fn add(&mut self, paths: &[(&PathBuf, u64)]) -> usize {
         let before = self.items.len();
-        for path in paths {
+        for &(path, size) in paths {
             if self.items.len() == MAX_FILES {
                 break;
             }
-            let Ok(meta) = path.metadata() else { continue };
-            if !meta.is_file() || self.items.iter().any(|i| i.path == *path) {
+            if self.items.iter().any(|i| i.path == *path) {
                 continue;
             }
             self.next_id += 1;
@@ -61,25 +78,30 @@ impl Queue {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned(),
-                size: meta.len(),
+                size,
                 processed: 0,
                 lines: 0,
                 status: Status::Ready,
                 path: path.clone(),
+                #[cfg(feature = "tasks")]
+                control: Default::default(),
             });
         }
-        paths.len() - (self.items.len() - before)
+        self.items.len() - before
     }
 }
 
 fn select(app: &AppHandle, paths: Vec<PathBuf>) {
     let files = app.state::<Files>();
-    let skipped = files.lock().unwrap().add(&paths);
+    let candidates = inspect(&paths);
+    let skipped = paths.len() - files.lock().unwrap().add(&candidates);
     let _ = app.emit_to("main", "files-selected", skipped);
 }
 
 pub fn setup(app: &AppHandle) {
     app.manage(Files::default());
+    #[cfg(feature = "sqlite")]
+    app.manage(History::default());
     if let Some(window) = app.get_webview_window("main") {
         let handle = app.clone();
         window.on_window_event(move |event| {
@@ -95,13 +117,20 @@ pub fn setup(app: &AppHandle) {
 #[tauri::command]
 pub async fn pick_files(app: AppHandle) -> Result<(), CommandError> {
     if let Some(chosen) = rfd::AsyncFileDialog::new().pick_files().await {
-        select(
-            &app,
-            chosen
-                .into_iter()
-                .map(|file| file.path().to_owned())
-                .collect(),
-        );
+        tauri::async_runtime::spawn_blocking(move || {
+            select(
+                &app,
+                chosen
+                    .into_iter()
+                    .map(|file| file.path().to_owned())
+                    .collect(),
+            )
+        })
+        .await
+        .map_err(|_| CommandError {
+            code: "FILE_IO",
+            message: "读取文件列表失败。",
+        })?;
     }
     Ok(())
 }
@@ -118,7 +147,7 @@ pub fn clear_files(files: State<'_, Files>) {
     queue.items.retain(|i| {
         matches!(
             i.status,
-            Status::Running | Status::Cancelling | Status::Queued
+            Status::Running | Status::Paused | Status::Cancelling | Status::Queued
         )
     });
     #[cfg(not(feature = "tasks"))]
@@ -128,15 +157,12 @@ pub fn clear_files(files: State<'_, Files>) {
 #[cfg(feature = "tasks")]
 impl Queue {
     fn reserve(&mut self) -> Option<Item> {
-        let running = self
-            .items
-            .iter()
-            .filter(|i| matches!(i.status, Status::Running | Status::Cancelling))
-            .count();
-        if running >= 2 {
-            return None;
-        }
-        let next = self.items.iter_mut().find(|i| i.status == Status::Queued)?;
+        use app_core::task::{Slot, next};
+        let next = next(&mut self.items, 2, |item| match item.status {
+            Status::Running | Status::Paused | Status::Cancelling => Slot::Occupied,
+            Status::Queued => Slot::Waiting,
+            _ => Slot::Idle,
+        })?;
         next.status = Status::Running;
         Some(next.clone())
     }
@@ -145,7 +171,10 @@ impl Queue {
         if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
             item.status = match item.status {
                 Status::Queued => Status::Cancelled,
-                Status::Running => Status::Cancelling,
+                Status::Running | Status::Paused => {
+                    item.control.cancel();
+                    Status::Cancelling
+                }
                 status => status,
             };
         }
@@ -160,6 +189,21 @@ pub fn cancel_task(files: State<'_, Files>, id: u64) {
 
 #[cfg(feature = "tasks")]
 #[tauri::command]
+pub fn pause_task(files: State<'_, Files>, id: u64, paused: bool) {
+    if let Some(item) = files.lock().unwrap().items.iter_mut().find(|i| i.id == id)
+        && matches!(item.status, Status::Running | Status::Paused)
+    {
+        item.control.pause(paused);
+        item.status = if paused {
+            Status::Paused
+        } else {
+            Status::Running
+        };
+    }
+}
+
+#[cfg(feature = "tasks")]
+#[tauri::command]
 pub fn start_tasks(app: AppHandle, files: State<'_, Files>) {
     let mut queue = files.lock().unwrap();
     for item in &mut queue.items {
@@ -169,6 +213,7 @@ pub fn start_tasks(app: AppHandle, files: State<'_, Files>) {
         ) {
             item.status = Status::Queued;
             item.processed = 0;
+            item.control = Default::default();
         }
     }
     while let Some(job) = queue.reserve() {
@@ -181,22 +226,36 @@ pub fn start_tasks(app: AppHandle, files: State<'_, Files>) {
 fn worker(app: AppHandle, mut job: Item) {
     let files = app.state::<Files>();
     loop {
+        use std::time::{Duration, Instant};
+        let mut last = Instant::now();
+        let mut processed = 0;
         let result = std::fs::File::open(&job.path).and_then(|file| {
-            let size = file.metadata()?.len();
+            job.size = file.metadata()?.len();
             app_core::file_scan::scan(file, |count| {
-                let mut queue = files.lock().unwrap();
-                let Some(item) = queue.items.iter_mut().find(|i| i.id == job.id) else {
+                if !job.control.checkpoint() {
                     return false;
-                };
-                item.size = size;
-                item.processed = count;
-                item.status == Status::Running
+                }
+                processed = count;
+                if last.elapsed() >= Duration::from_millis(150) {
+                    last = Instant::now();
+                    let mut queue = files.lock().unwrap();
+                    if let Some(item) = queue.items.iter_mut().find(|i| i.id == job.id) {
+                        item.size = job.size;
+                        item.processed = count;
+                        let update = item.clone();
+                        drop(queue);
+                        let _ = app.emit_to("main", "task-progress", update);
+                    }
+                }
+                true
             })
         });
         let mut queue = files.lock().unwrap();
         let Some(item) = queue.items.iter_mut().find(|i| i.id == job.id) else {
             return;
         };
+        item.size = job.size;
+        item.processed = processed;
         item.status = match result {
             _ if item.status == Status::Cancelling => Status::Cancelled,
             Ok(Some(lines)) => {
@@ -213,18 +272,18 @@ fn worker(app: AppHandle, mut job: Item) {
         let summary = (item.status == Status::Done).then_some((item.processed, item.lines));
         let next = queue.reserve();
         #[cfg(feature = "notifications")]
-        let finished = !queue
-            .items
-            .iter()
-            .any(|i| matches!(i.status, Status::Running | Status::Cancelling));
+        let finished = !queue.items.iter().any(|i| {
+            matches!(
+                i.status,
+                Status::Running | Status::Paused | Status::Cancelling
+            )
+        });
         drop(queue);
+        let _ = app.emit_to("main", "tasks-changed", ());
 
         #[cfg(feature = "sqlite")]
         if let Some((bytes, lines)) = summary {
-            if history(&app)
-                .and_then(|db| record(&db, bytes, lines))
-                .is_err()
-            {
+            if with_history(&app, |db| record(db, bytes, lines)).is_err() {
                 tracing::warn!("failed to save task summary");
             }
             let _ = app.emit_to("main", "history-changed", ());
@@ -240,6 +299,22 @@ fn worker(app: AppHandle, mut job: Item) {
         let Some(next) = next else { break };
         job = next;
     }
+}
+
+#[cfg(feature = "sqlite")]
+type History = Mutex<Option<rusqlite::Connection>>;
+
+#[cfg(feature = "sqlite")]
+fn with_history<T>(
+    app: &AppHandle,
+    f: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    let handle = app.state::<History>();
+    let mut slot = handle.lock().map_err(|_| rusqlite::Error::InvalidQuery)?;
+    if slot.is_none() {
+        *slot = Some(history(app)?);
+    }
+    f(slot.as_ref().unwrap())
 }
 
 #[cfg(feature = "sqlite")]
@@ -271,10 +346,96 @@ fn record(db: &rusqlite::Connection, bytes: u64, lines: u64) -> rusqlite::Result
 #[cfg(feature = "sqlite")]
 #[tauri::command]
 pub async fn recent_results(app: AppHandle) -> Result<Vec<(String, u64, u64)>, CommandError> {
-    history(&app).and_then(|db| {
+    tauri::async_runtime::spawn_blocking(move || with_history(&app, |db| {
         let mut query = db.prepare("SELECT datetime(at, 'localtime'), bytes, lines FROM scans ORDER BY id DESC LIMIT 50")?;
         query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect()
-    }).map_err(|_| CommandError { code: "HISTORY_READ", message: "暂时无法读取任务历史。" })
+    })).await.ok().and_then(Result::ok).ok_or(CommandError { code: "HISTORY_READ", message: "暂时无法读取任务历史。" })
+}
+
+#[cfg(feature = "file-tools")]
+const IO_ERROR: CommandError = CommandError {
+    code: "FILE_IO",
+    message: "文件操作失败，请检查目标目录。",
+};
+
+#[cfg(feature = "file-tools")]
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Result<(), CommandError> {
+    let Some(folder) = rfd::AsyncFileDialog::new().pick_folder().await else {
+        return Ok(());
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut stack = vec![folder.path().to_owned()];
+        let mut paths = Vec::new();
+        let mut budget = 10000;
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(dir).map_err(|_| IO_ERROR)? {
+                let entry = entry.map_err(|_| IO_ERROR)?;
+                let kind = entry.file_type().map_err(|_| IO_ERROR)?;
+                if kind.is_dir() {
+                    stack.push(entry.path());
+                }
+                if kind.is_file() {
+                    paths.push(entry.path());
+                }
+                budget -= 1;
+                if budget == 0 {
+                    return Err(IO_ERROR);
+                }
+            }
+        }
+        select(&app, paths);
+        Ok(())
+    })
+    .await
+    .map_err(|_| IO_ERROR)?
+}
+
+#[cfg(feature = "file-tools")]
+#[tauri::command]
+pub async fn copy_files(files: State<'_, Files>) -> Result<Option<usize>, CommandError> {
+    let items = files.lock().unwrap().items.clone();
+    let Some(dir) = rfd::AsyncFileDialog::new().pick_folder().await else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut count = 0;
+        for item in items {
+            let mut input = std::fs::File::open(item.path).map_err(|_| IO_ERROR)?;
+            let mut temp = tempfile::NamedTempFile::new_in(dir.path()).map_err(|_| IO_ERROR)?;
+            std::io::copy(&mut input, &mut temp).map_err(|_| IO_ERROR)?;
+            match temp.persist_noclobber(dir.path().join(item.name)) {
+                Ok(_) => count += 1,
+                Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(_) => return Err(IO_ERROR),
+            }
+        }
+        Ok(Some(count))
+    })
+    .await
+    .map_err(|_| IO_ERROR)?
+}
+
+#[cfg(feature = "sqlite")]
+#[tauri::command]
+pub async fn records(
+    app: AppHandle,
+    action: String,
+    key: String,
+    value: String,
+) -> Result<Vec<(String, String)>, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_history(&app, |db| {
+            crate::platform::database::records(db, &action, &key, &value)
+        })
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or(CommandError {
+        code: "DATABASE",
+        message: "数据库操作失败，请检查数据长度和目录权限。",
+    })
 }
 
 #[cfg(test)]
@@ -304,13 +465,13 @@ mod tests {
         std::fs::write(&path, b"a\nb").unwrap();
         let mut q = Queue::default();
         assert_eq!(
-            q.add(&[
+            q.add(&inspect(&[
                 path.clone(),
                 path,
                 dir.path().to_owned(),
                 dir.path().join("missing")
-            ]),
-            3
+            ])),
+            1
         );
         assert_eq!(q.items.len(), 1);
         assert_eq!(q.items[0].size, 3);
@@ -322,12 +483,12 @@ mod tests {
             .map(|_| tempfile::NamedTempFile::new().unwrap())
             .collect();
         let mut q = Queue::default();
-        q.add(
+        q.add(&inspect(
             &files
                 .iter()
                 .map(|file| file.path().to_owned())
                 .collect::<Vec<_>>(),
-        );
+        ));
         for i in &mut q.items {
             i.status = Status::Queued;
         }

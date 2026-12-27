@@ -1,6 +1,7 @@
+import { parse } from 'smol-toml'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -23,8 +24,8 @@ test('new project has an isolated identity and no example or private assets', ()
   for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs']) {
     assert.doesNotMatch(readFileSync(join(temp, 'minimal', file), 'utf8'), /creator/i)
   }
-  assert.match(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8'),
-    /default = \["single-instance","window-state","log-viewer"\]/)
+  assert.deepEqual(parse(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8')).features.default,
+    ['single-instance', 'window-state', 'log-viewer'])
   assert.ok(existsSync(join(temp, 'minimal/src-tauri/icons/icon.ico')))
   assert.ok(existsSync(join(temp, 'minimal/docs/UI.md')))
   assert.ok(existsSync(join(temp, 'minimal/docs/SERVICES.md')))
@@ -72,7 +73,7 @@ test('example and custom icon are optional', () => {
   assert.ok(existsSync(join(temp, 'demo/frontend/src/features/text_stats/TextStats.vue')))
   assert.ok(existsSync(join(temp, 'demo/frontend/src/assets/mark.png')))
   assert.equal(json('demo/release.json').baseUrl, '')
-  assert.match(readFileSync(join(temp, 'demo/src-tauri/Cargo.toml'), 'utf8'), /default = \[\]/)
+  assert.deepEqual(parse(readFileSync(join(temp, 'demo/src-tauri/Cargo.toml'), 'utf8')).features.default, [])
 })
 
 test('desktop selections use Cargo features and are not copied from previous projects', () => {
@@ -81,9 +82,9 @@ test('desktop selections use Cargo features and are not copied from previous pro
     const result = make(name, '--name', name, '--modules', selection)
     assert.equal(result.status, 0, result.stderr)
     const manifest = readFileSync(join(temp, name, 'src-tauri/Cargo.toml'), 'utf8')
-    const enabled = JSON.parse(manifest.match(/^default = (\[.*\])/m)[1])
+    const enabled = parse(manifest).features.default
     if (selection === 'all') {
-      assert.equal(enabled.length, 13)
+      assert.equal(enabled.length, JSON.parse(readFileSync('frontend/modules.json')).features.length)
       for (const name of ['http-client', 'credentials', 'settings-transfer']) assert.ok(enabled.includes(name))
     }
     else assert.deepEqual(enabled, selection.split(','))
@@ -138,4 +139,50 @@ test('invalid arguments fail before writing files', () => {
     assert.notEqual(make('bad', ...args).status, 0)
     assert.ok(!existsSync(join(temp, 'bad')))
   }
+})
+
+test('an invalid icon leaves the destination available for a retry', () => {
+  const bad = join(temp, 'broken.png')
+  writeFileSync(bad, 'invalid PNG')
+  assert.notEqual(make('retry', '--name', 'retry', '--icon', bad).status, 0)
+  assert.ok(!existsSync(join(temp, 'retry')))
+  assert.equal(make('retry', '--name', 'retry').status, 0)
+})
+
+test('page registration is reversible on conflict and repeated names cannot replace work', () => {
+  const result = make('pages','--name','page-check','--modules','none')
+  assert.equal(result.status,0,result.stderr)
+  const cwd = join(temp,'pages')
+  const run = (...args) => spawnSync(process.execPath, ['scripts/add.mjs','page',...args], { cwd,encoding:'utf8' })
+  assert.equal(run('device-list','设备列表','Devices').status,0)
+  const registry = join(cwd,'frontend/src/app/pages.ts')
+  const original = readFileSync(registry,'utf8')
+  assert.ok(original.includes("DeviceList.vue") && original.includes('设备列表'))
+  assert.notEqual(run('device-list').status,0)
+  assert.notEqual(run('../other').status,0)
+  assert.equal(readFileSync(registry,'utf8'), original)
+  assert.ok(readFileSync(join(cwd,'src-tauri/src/lib.rs'),'utf8').includes('page_device_list::summarize_device_list'))
+})
+
+test('upgrade previews changes and protects locally edited sources', () => {
+  for (const name of ['before','after']) assert.equal(make(name,'--name','upgrade-demo').status,0)
+  const cwd = join(temp,'before')
+  const path = 'frontend/src/app/pages.ts'
+  const current = join(cwd,path)
+  const next = join(temp,'after',path)
+  const original = readFileSync(current,'utf8')
+  writeFileSync(next,original + '// Changed upstream\n')
+  const meta = json('after/template.json')
+  delete meta.files
+  writeFileSync(join(temp,'after/template.json'),JSON.stringify(meta))
+  const run = (dir,...args) => spawnSync(process.execPath,['scripts/upgrade.mjs',...args],{cwd:dir,encoding:'utf8'})
+  assert.equal(run(join(temp,'after'),'--init').status,0)
+  assert.equal(run(cwd,'../after').status,0)
+  assert.equal(readFileSync(current,'utf8'),original)
+  writeFileSync(current,original + '// Local work\n')
+  assert.notEqual(run(cwd,'../after','--apply').status,0)
+  assert.ok(readFileSync(current,'utf8').endsWith('// Local work\n'))
+  writeFileSync(current,original)
+  assert.equal(run(cwd,'../after','--apply').status,0)
+  assert.equal(readFileSync(current,'utf8'),readFileSync(next,'utf8'))
 })

@@ -12,14 +12,27 @@ import { pages } from './pages'
 import DesktopOptions from '../features/desktop/DesktopOptions.vue'
 import { useDesktop } from '../features/desktop/useDesktop'
 
+import config from '../../../src-tauri/tauri.conf.json'
+const guideKey = config.identifier + '.welcome'
+const welcome = ref(false)
+if (__ONBOARDING__ && __GENERATED__) {
+  try { welcome.value = !localStorage.getItem(guideKey) } catch { welcome.value = true }
+}
+function dismiss() {
+  welcome.value = false
+  try { localStorage.setItem(guideKey, '1') } catch { /* session only */ }
+}
+const Center = (__TASKS__ || __DOWNLOADS__ || __CACHE__ || __SERIAL__ || __WEBSOCKET__ || __MULTI_WINDOW__)
+  ? defineAsyncComponent(() => import('../features/tools/Center.vue')) : null
+const visited = ref(false)
 const mark = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href
 const product = document.title
-const ServicesPanel = defineAsyncComponent(() => import('../features/settings/ServicesPanel.vue'))
-const FileTasks = defineAsyncComponent(() => import('../features/desktop/FileTasks.vue'))
-const Logs = defineAsyncComponent(() => import('../features/desktop/Logs.vue'))
+const ServicesPanel = (__SETTINGS_TRANSFER__ || __CREDENTIALS__ || __HTTP_CLIENT__) ? defineAsyncComponent(() => import('../features/settings/ServicesPanel.vue')) : null
+const FileTasks = __DROP_FILES__ ? defineAsyncComponent(() => import('../features/desktop/FileTasks.vue')) : null
+const Logs = __LOG_VIEWER__ ? defineAsyncComponent(() => import('../features/desktop/Logs.vue')) : null
 
 const { info, preferences, busy, error, dark, reload, update } = useSettings()
-const current = ref<number | 'files' | 'logs'>(0)
+const current = ref<number | 'files' | 'logs' | 'tools'>(0)
 const settings = ref(pages.length === 0)
 const section = ref<'general' | 'data' | 'support'>('general')
 function openSettings(target: typeof section.value = 'general') {
@@ -34,7 +47,7 @@ const { desktop, error: desktopError, hide, skipped, selection } = useDesktop(()
 const pageTitle = (page: typeof pages[number]) => locale.value === 'en' ? page.titleEn ?? page.title : page.title
 const content = ref<HTMLElement>()
 const title = computed(() => settings.value ? t('设置') : current.value === 'files' ? t('文件工作台')
-  : current.value === 'logs' ? t('运行日志') : pageTitle(pages[current.value]))
+  : current.value === 'tools' ? t('任务中心') : current.value === 'logs' ? t('运行日志') : pageTitle(pages[current.value]))
 watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush: 'post' })
 </script>
 
@@ -60,6 +73,11 @@ watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush
         </button>
       </div>
       <div class="nav-footer">
+        <button v-if="Center" class="link" :title="t('任务中心')" :aria-label="t('任务中心')"
+          :aria-current="!settings && current === 'tools' ? 'page' : undefined"
+          @click="visited = true; current = 'tools'; settings = false">
+          <UiIcon name="pulse"/><span>{{ t('任务中心') }}</span>
+        </button>
         <button v-if="desktop?.logViewer" class="link" :title="t('运行日志')" :aria-label="t('运行日志')"
           :aria-current="!settings && current === 'logs' ? 'page' : undefined"
           @click="current = 'logs'; settings = false">
@@ -89,6 +107,11 @@ watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush
       </button>
     </header>
     <main ref="content">
+      <div v-if="welcome" class="notice">
+        <b>{{ t('欢迎使用') }}</b> {{ t('从左侧选择功能，在设置里调整主题和语言。') }}
+        <button class="primary" @click="dismiss">{{ t('开始使用') }}</button>
+      </div>
+      <Center v-if="Center && visited" v-show="current === 'tools' && !settings"/>
       <div v-if="desktopError" class="notice" role="alert">{{ desktopError }}
         <button @click="desktopError = ''">{{ t('关闭') }}</button>
       </div>
@@ -108,9 +131,9 @@ watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush
           <component v-if="typeof current === 'number'" :is="pages[current]?.component" />
         </KeepAlive>
       </div>
-      <FileTasks v-if="desktop && current === 'files' && !settings"
+      <FileTasks v-if="FileTasks && desktop && current === 'files' && !settings"
         :desktop="desktop" :selection="selection" :skipped="skipped" />
-      <Logs v-if="current === 'logs' && !settings" />
+      <Logs v-if="Logs && current === 'logs' && !settings" />
       <div v-if="info" v-show="settings" class="page">
         <SettingsPage v-model:section="section" :info="info" :busy="busy" @update="update">
           <template #support>
@@ -122,7 +145,7 @@ watch([current, settings, section], () => content.value?.scrollTo(0, 0), { flush
               @update="update" @autostart="desktop.autostart = $event" />
           </template>
           <template #data>
-            <ServicesPanel v-if="settings && section === 'data' && desktop && (desktop.settingsTransfer || desktop.credentials || desktop.httpClient)"
+            <ServicesPanel v-if="ServicesPanel && settings && section === 'data' && desktop && (desktop.settingsTransfer || desktop.credentials || desktop.httpClient)"
               :desktop="desktop" :preferences="preferences" :busy="busy" @update="update" />
           </template>
         </SettingsPage>

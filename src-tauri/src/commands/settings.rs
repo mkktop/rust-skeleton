@@ -23,13 +23,19 @@ const UNAVAILABLE: CommandError = CommandError {
 };
 
 #[tauri::command]
-pub fn load_settings(
+pub async fn load_settings(
     _app: tauri::AppHandle,
     data: tauri::State<'_, LocalData>,
     updates: tauri::State<'_, super::updates::UpdateService>,
 ) -> Result<SettingsInfo, CommandError> {
     let path = data.settings_file.as_ref().ok_or(UNAVAILABLE)?;
-    let (preferences, damaged) = match settings::read(path) {
+    let loaded = {
+        let path = path.clone();
+        tauri::async_runtime::spawn_blocking(move || settings::read(&path))
+            .await
+            .map_err(|_| UNAVAILABLE)?
+    };
+    let (preferences, damaged) = match loaded {
         Ok(ReadResult::Ready(prefs)) => (prefs, false),
         Ok(ReadResult::Damaged(_)) => {
             tracing::warn!("invalid settings, using defaults");
@@ -63,7 +69,7 @@ pub fn load_settings(
 }
 
 #[tauri::command]
-pub fn save_settings(
+pub async fn save_settings(
     input: Preferences,
     data: tauri::State<'_, LocalData>,
     _app: tauri::AppHandle,
@@ -71,15 +77,19 @@ pub fn save_settings(
     let path = data.settings_file.as_ref().ok_or(UNAVAILABLE)?;
     #[cfg(feature = "shortcut")]
     let previous = crate::desktop::shortcut(&_app, input.shortcut)?;
-    settings::save(path, input).map_err(|err| {
-        #[cfg(feature = "shortcut")]
-        let _ = crate::desktop::shortcut(&_app, previous);
-        tracing::error!(kind = ?err.kind(), "failed to save settings");
-        CommandError {
-            code: "SETTINGS_WRITE_FAILED",
-            message: "设置未保存，请检查配置目录权限和磁盘空间后重试。",
-        }
-    })?;
+    let path = path.clone();
+    tauri::async_runtime::spawn_blocking(move || settings::save(&path, input))
+        .await
+        .unwrap_or_else(|_| Err(std::io::ErrorKind::Other.into()))
+        .map_err(|err| {
+            #[cfg(feature = "shortcut")]
+            let _ = crate::desktop::shortcut(&_app, previous);
+            tracing::error!(kind = ?err.kind(), "failed to save settings");
+            CommandError {
+                code: "SETTINGS_WRITE_FAILED",
+                message: "设置未保存，请检查配置目录权限和磁盘空间后重试。",
+            }
+        })?;
     #[cfg(feature = "tray")]
     crate::desktop::translate_tray(&_app, input.locale);
     tracing::info!("settings saved");

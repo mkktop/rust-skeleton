@@ -1,10 +1,13 @@
 use rusqlite::{Connection, Result, Transaction, TransactionBehavior};
 
 // The index in this list is part of the on-disk format. Append migrations only.
-const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS scans (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS scans (
         id INTEGER PRIMARY KEY, at TEXT DEFAULT CURRENT_TIMESTAMP,
         bytes INTEGER NOT NULL, lines INTEGER NOT NULL
-    ); SELECT id, at, bytes, lines FROM scans LIMIT 0;"];
+    ); SELECT id, at, bytes, lines FROM scans LIMIT 0;",
+    "CREATE TABLE records (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+];
 
 pub fn initialize(db: &Connection) -> Result<()> {
     migrate(db, MIGRATIONS)
@@ -30,6 +33,32 @@ fn migrate(db: &Connection, migrations: &[&str]) -> Result<()> {
     tx.commit()
 }
 
+// Values are bound parameters. The WebView never receives a raw SQL interface.
+pub fn records(
+    db: &Connection,
+    action: &str,
+    key: &str,
+    value: &str,
+) -> Result<Vec<(String, String)>> {
+    if key.len() > 128 || value.len() > 4096 || (action != "list" && key.is_empty()) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    match action {
+        "save" => {
+            db.execute("INSERT INTO records(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[key,value])?;
+        }
+        "delete" => {
+            db.execute("DELETE FROM records WHERE key=?1", [key])?;
+        }
+        "list" => (),
+        _ => return Err(rusqlite::Error::InvalidQuery),
+    }
+    let mut query = db.prepare("SELECT key,value FROM records ORDER BY key LIMIT 100")?;
+    query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -50,7 +79,23 @@ mod tests {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
-            1
+            MIGRATIONS.len() as i64
+        );
+    }
+
+    #[test]
+    fn record_lifecycle() {
+        let db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        super::records(&db, "save", "draft", "one").unwrap();
+        assert_eq!(
+            super::records(&db, "save", "draft", "two").unwrap(),
+            vec![("draft".into(), "two".into())]
+        );
+        assert!(
+            super::records(&db, "delete", "draft", "")
+                .unwrap()
+                .is_empty()
         );
     }
 

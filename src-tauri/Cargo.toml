@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["tray", "single-instance", "autostart", "shortcut", "window-state", "drop-files", "tasks", "notifications", "sqlite", "log-viewer", "http-client", "credentials", "settings-transfer"]
+default = ["tray", "single-instance", "autostart", "shortcut", "window-state", "drop-files", "tasks", "notifications", "sqlite", "log-viewer", "http-client", "credentials", "settings-transfer", "downloads", "serial", "websocket", "cache", "multi-window", "onboarding", "file-tools"]
 tray = ["tauri/tray-icon"]
 single-instance = ["dep:tauri-plugin-single-instance"]
 autostart = ["dep:tauri-plugin-autostart"]
@@ -16,15 +16,26 @@ tasks = ["drop-files", "app-core/file-scan"]
 notifications = ["dep:tauri-plugin-notification"]
 sqlite = ["tasks", "dep:rusqlite"]
 log-viewer = []
-http-client = ["dep:rustls", "reqwest/json", "reqwest/rustls-no-provider"]
+http-client = ["reqwest/json", "reqwest/rustls-no-provider"]
 credentials = ["dep:keyring", "dep:zeroize"]
 settings-transfer = []
+downloads = ["http-client", "app-core/download"]
+serial = ["dep:serialport"]
+websocket = ["dep:tokio-tungstenite", "dep:futures-util"]
+cache = []
+multi-window = []
+onboarding = []
+file-tools = ["drop-files"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 app-core = { path = "../crates/app-core" }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
+futures-util = { version = "0.3", optional = true }
+serialport = { version = "4", default-features = false, optional = true }
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
@@ -43,7 +54,7 @@ tauri-plugin-notification = { version = "2", optional = true }
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 rfd = "0.17"
 dirs = "7"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", default-features = false, features = ["windows-native"], optional = true }

@@ -1,0 +1,109 @@
+{
+  "recommended": [
+    "single-instance",
+    "window-state",
+    "log-viewer"
+  ],
+  "features": [
+    [
+      "single-instance",
+      "单实例",
+      "Single instance"
+    ],
+    [
+      "window-state",
+      "记住窗口",
+      "Window state"
+    ],
+    [
+      "log-viewer",
+      "日志查看",
+      "Log viewer"
+    ],
+    [
+      "tray",
+      "系统托盘",
+      "System tray"
+    ],
+    [
+      "autostart",
+      "开机启动",
+      "Launch at login"
+    ],
+    [
+      "shortcut",
+      "全局快捷键",
+      "Global shortcut"
+    ],
+    [
+      "notifications",
+      "系统通知",
+      "Notifications"
+    ],
+    [
+      "drop-files",
+      "文件拖放",
+      "File drop"
+    ],
+    [
+      "tasks",
+      "后台任务",
+      "Background jobs"
+    ],
+    [
+      "sqlite",
+      "SQLite 历史",
+      "SQLite history"
+    ],
+    [
+      "settings-transfer",
+      "设置备份",
+      "Settings backup"
+    ],
+    [
+      "http-client",
+      "HTTPS 客户端",
+      "HTTPS client"
+    ],
+    [
+      "credentials",
+      "Windows 凭据",
+      "Windows credentials"
+    ],
+    [
+      "downloads",
+      "下载管理",
+      "Downloads"
+    ],
+    [
+      "serial",
+      "串口通信",
+      "Serial ports"
+    ],
+    [
+      "websocket",
+      "WebSocket 通信",
+      "WebSocket"
+    ],
+    [
+      "cache",
+      "本地缓存",
+      "Local cache"
+    ],
+    [
+      "multi-window",
+      "辅助窗口",
+      "Companion window"
+    ],
+    [
+      "onboarding",
+      "首次使用引导",
+      "Welcome guide"
+    ],
+    [
+      "file-tools",
+      "批量文件工具",
+      "Batch files"
+    ]
+  ]
+}

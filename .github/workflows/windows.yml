@@ -17,8 +17,11 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: Swatinem/rust-cache@v2
       - run: rustup component add rustfmt clippy
       - run: npm ci
+      - run: npm run check
+      - run: npm run test:matrix --if-present
       - run: npm run test:create --if-present
       - run: npm run test:release
       - run: npm run release:plan
