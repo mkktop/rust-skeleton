@@ -2,6 +2,8 @@
 
 ## [未发布]
 
+- macOS 可从 Dock 恢复主窗口，点击菜单栏图标可选择显示或退出。CI 提供两种架构的测试 DMG，并支持在 Intel Mac 上手动交叉编译 ARM64 测试包。
+
 - 支持 macOS Apple Silicon 和 Intel，新增钥匙串凭据管理、签名更新、DMG、Apple 公证配置和双架构 CI。创建向导可选择 Windows、macOS 或两者。
 
 - 支持 GitHub Releases、Cloudflare R2 和自定义 HTTPS 镜像，新增 Stable 与 Beta 通道、下载故障切换和创建向导选项。

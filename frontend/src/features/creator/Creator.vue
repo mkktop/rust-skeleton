@@ -2,7 +2,7 @@
 import { computed, onDeactivated, reactive, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { locale } from '../../shared/i18n'
-import { preview } from '../../shared/desktop'
+import { macOS, preview } from '../../shared/desktop'
 import { preset, resolveModules } from './preset'
 import DisplayOptions from '../../shared/ui/DisplayOptions.vue'
 import LayoutPreview from './LayoutPreview.vue'
@@ -33,7 +33,7 @@ import { dependencies } from '../../app/modules'
 const { features, recommended: basic } = catalog
 const all = features.map(f => f[0])
 const initial = () => ({
-  platform: navigator.platform.startsWith('Mac') ? 'macos' : 'windows',
+  platform: macOS ? 'macos' : 'windows',
   name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: [...basic],
   display: { ...display }, example: false, git: false, url: '', github: '', customUrl: '', primary: '', keygen: false, splash: true, tagline: '',
 })

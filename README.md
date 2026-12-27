@@ -215,6 +215,8 @@ npm run release:plan -- patch --notes "修复任务重试时的进度显示"
 npm run release -- patch --notes "修复任务重试时的进度显示"
 ```
 
+从 [macOS CI](.github/workflows/macos.yml) 的 Artifacts 下载 Apple Silicon 或 Intel 测试包。使用临时签名，未公证，保留 14 天。另支持手动从 Intel Mac 交叉编译 ARM64 测试包，见[测试包说明](docs/RELEASE.md#下载-macos-测试包)。
+
 [Windows CI](.github/workflows/windows.yml) 和 [macOS CI](.github/workflows/macos.yml) 检查分支和拉取请求。[签名工作流](.github/workflows/release.yml) 校验 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签，默认只归档签名包。自动上传、失败重试和跨版本验收见[发布指南](docs/RELEASE.md)。
 
 ## 参与开发

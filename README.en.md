@@ -217,6 +217,8 @@ npm run release:plan -- patch --notes "Fix progress when retrying a task"
 npm run release -- patch --notes "Fix progress when retrying a task"
 ```
 
+Download test DMGs from the Artifacts section of [macOS CI](.github/workflows/macos.yml). Apple Silicon and Intel builds use ad hoc signatures, have no notarization or update endpoint and expire after 14 days. To build an ARM64 test image on Intel, select `cross` under Run workflow.
+
 [Windows CI](.github/workflows/windows.yml) and [macOS CI](.github/workflows/macos.yml) check branches and pull requests. The [signing workflow](.github/workflows/release.yml) validates `vX.Y.Z` and `vX.Y.Z-beta.N` tags and archives the signed package by default. See the [release guide](docs/RELEASE.md) for opt-in uploads, retries and upgrade testing.
 
 ## Contributing

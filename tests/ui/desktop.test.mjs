@@ -36,6 +36,7 @@ function desktopFixture(safeMode) {
           })
           return { safeMode, interrupted: safeMode, tracked: true }
         case 'ui_ready': return
+        case 'hide_to_tray': return
         case 'report_fault': window.faults.push(args); return
         case 'export_diagnostics': return true
         case 'close_recovery': return
@@ -361,6 +362,19 @@ test('editor, undo, clipboard and a preserved draft', async t => {
   await button('文件工作台').click()
   await button('文本统计').click()
   assert.equal(await text.inputValue(), '你好 Rust')
+})
+
+test('macOS uses menu bar labels and preserves the hide command', async t => {
+  const { page, button } = await setup(t)
+  await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value:'MacIntel' }))
+  await page.reload()
+  await button('隐藏到菜单栏').click()
+  assert.equal(await page.evaluate(() => window.commands.filter(c => c === 'hide_to_tray').length), 1)
+  await button('设置').click()
+  await page.getByText(/菜单栏图标/).waitFor()
+  await page.getByRole('combobox').selectOption('en')
+  await button('Hide to menu bar').waitFor()
+  await page.getByText(/Menu bar icon/).waitFor()
 })
 
 test('settings switches, cancel and confirm reset', async t => {

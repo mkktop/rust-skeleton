@@ -138,6 +138,14 @@ pub fn run() {
         .build(context)
         .expect("failed to build the desktop application")
         .run(|handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                desktop::reopen(handle, has_visible_windows);
+            }
             if let tauri::RunEvent::Exit = event {
                 handle.state::<health::Health>().finish();
             }

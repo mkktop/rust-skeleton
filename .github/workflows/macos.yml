@@ -4,6 +4,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      cross:
+        description: Build an ARM64 test DMG on an Intel Mac
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -11,13 +16,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-latest
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    name: macOS (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+        # Only an explicit manual run can replace the two native builds.
+        build: ${{ fromJSON(inputs.cross && '["arm64-cross"]' || '["arm64","x86_64"]') }}
+    name: macOS (${{ matrix.build }})
+    runs-on: ${{ matrix.build == 'arm64' && 'macos-latest' || 'macos-15-intel' }}
+    timeout-minutes: 60
+    env:
+      BUILD: ${{ matrix.build }}
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,8 +34,18 @@ jobs:
           node-version: 24
           cache: npm
       - uses: Swatinem/rust-cache@v2
-      - run: test "$(uname -m)" = "${{ matrix.arch }}"
-      - run: rustup component add rustfmt clippy
+        with:
+          key: ${{ matrix.build }}
+      - name: Check host and prepare Rust target
+        shell: bash
+        run: |
+          host=x86_64
+          if [[ "$BUILD" == arm64 ]]; then host=arm64; fi
+          test "$(uname -m)" = "$host"
+          test "$(node -p process.arch)" = "${host/x86_64/x64}"
+          rustc -vV | grep -Fx "host: ${host/arm64/aarch64}-apple-darwin"
+          rustup component add rustfmt clippy
+          if [[ "$BUILD" == arm64-cross ]]; then rustup target add aarch64-apple-darwin; fi
       - run: npm ci
       - run: npm run check
       - run: npm run test:unit --if-present
@@ -38,6 +55,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo check --workspace --no-default-features --locked
       - run: cargo test --workspace --locked
+      - name: Test template desktop generator
+        if: hashFiles('src-tauri/src/creator.rs') != ''
+        run: cargo test --locked --workspace --lib desktop_creates_a_standalone_project -- --ignored
       - name: Exercise native Keychain in an isolated store
         shell: bash
         run: |
@@ -49,5 +69,41 @@ jobs:
           security unlock-keychain -p "$password" "$keychain"
           security default-keychain -d user -s "$keychain"
           cargo test --locked --workspace --lib --features credentials macos_keychain_roundtrip -- --ignored
-      - name: Build DMG and exercise a signed app update in a temporary bundle
+      - name: Build and verify a test DMG without updater credentials
+        shell: bash
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: |
+          bundle=target/release/bundle
+          if [[ "$BUILD" == arm64-cross ]]; then
+            bundle=target/aarch64-apple-darwin/release/bundle
+          fi
+          # Cached Cargo outputs may contain an older version's disk image.
+          if [[ -d "$bundle" ]]; then mv "$bundle" "$RUNNER_TEMP/previous-bundle"; fi
+          if [[ "$BUILD" == arm64-cross ]]; then
+            npm run build -- --ci --target aarch64-apple-darwin -- --locked
+          else
+            npm run build -- --ci -- --locked
+          fi
+          shopt -s nullglob
+          apps=("$bundle"/macos/*.app)
+          images=("$bundle"/dmg/*.dmg)
+          test "${#apps[@]}" = 1
+          test "${#images[@]}" = 1
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${apps[0]}/Contents/Info.plist")
+          test "$(lipo -archs "${apps[0]}/Contents/MacOS/$exe")" = "${BUILD%-cross}"
+          codesign --verify --deep --strict "${apps[0]}"
+          hdiutil verify "${images[0]}"
+          # The updater test rebuilds into the same Cargo bundle directory.
+          mkdir "$RUNNER_TEMP/preview-dmg"
+          cp "${images[0]}" "$RUNNER_TEMP/preview-dmg/"
+      - name: Exercise a signed app update in a temporary bundle
+        if: matrix.build != 'arm64-cross'
         run: node scripts/mac-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.build }}-dmg
+          path: ${{ runner.temp }}/preview-dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
