@@ -1,8 +1,8 @@
 use super::{
     CommandError,
     http::endpoint,
+    progress::Progress,
     transport::{self, Meter},
-    updates::Progress,
 };
 use app_core::download::range_total;
 use reqwest::{Url, header};

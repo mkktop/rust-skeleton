@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+export { withEdits } from './edits.mjs'
 import semver from 'semver'
 
 export function versionNumber(version) {
@@ -75,31 +75,4 @@ export function versionFiles(app, current, plan) {
     })
   if (pending.size) throw Error('Cargo.lock 缺少对应的本地包，请先运行 cargo check')
   return { 'Cargo.toml': updated, 'Cargo.lock': lock, 'CHANGELOG.md': plan.changelog }
-}
-
-function replace(path, contents) {
-  const tmp = path + '.' + randomUUID() + '.tmp'
-  try {
-    writeFileSync(tmp, contents, { flag: 'wx' })
-    renameSync(tmp, path)
-  } finally {
-    if (existsSync(tmp)) unlinkSync(tmp)
-  }
-}
-
-// Roll back local edits only until the signed release has been verified.
-export function withEdits(edits, build) {
-  const saved = new Map()
-  try {
-    for (const [path, contents] of Object.entries(edits)) {
-      saved.set(path, readFileSync(path))
-      replace(path, contents)
-    }
-    return build()
-  } catch (error) {
-    for (const [path, original] of saved) {
-      if (readFileSync(path, 'utf8') === edits[path]) replace(path, original)
-    }
-    throw error
-  }
 }

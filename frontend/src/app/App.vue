@@ -38,6 +38,8 @@ const ServicesPanel = (__SETTINGS_TRANSFER__ || __CREDENTIALS__ || __HTTP_CLIENT
 const { info, preferences, busy, error, dark, reload, update } = useSettings()
 const route = useRoute()
 const router = useRouter()
+const updates = __UPDATER__
+const diagnostics = __DIAGNOSTICS__
 const available = ref('')
 const section = ref<'general' | 'data' | 'support'>('general')
 const current = computed(() => entries.value.find(e => e.id === (route.params.view || startPage.value)) ?? entries.value[0])
@@ -132,7 +134,7 @@ function command(id: string) {
         {{ preview ? t('预览设置损坏，已使用默认值。') : t('配置文件损坏，已使用默认值。下次保存时会备份原文件。') }}
         <button :disabled="busy" @click="update({})">{{ t('保存当前设置') }}</button>
       </div>
-      <DiagnosticsPanel v-if="!preview && !info && error" />
+      <DiagnosticsPanel v-if="diagnostics && !preview && !info && error" />
       <div v-show="!settings" class="page">
         <KeepAlive>
           <component v-if="current.view && (current.id !== 'files' || desktop)" :is="current.view" :key="current.id"
@@ -142,8 +144,8 @@ function command(id: string) {
       <div v-if="info" v-show="settings" class="page">
         <SettingsPage v-model:section="section" :info="info" :busy="busy" @update="update">
           <template #support>
-            <UpdateCard :info="info" :busy="busy" @update="update" @available="available = $event" />
-            <DiagnosticsPanel v-if="!preview" />
+            <UpdateCard v-if="updates" :info="info" :busy="busy" @update="update" @available="available = $event" />
+            <DiagnosticsPanel v-if="diagnostics && !preview" />
           </template>
           <template #general>
             <DesktopOptions v-if="desktop" :desktop="desktop" :preferences="preferences" :busy="busy"

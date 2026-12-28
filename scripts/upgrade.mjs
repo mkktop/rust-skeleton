@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, readdirSync, lstatSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { withEdits } from './version.mjs'
+import { withEdits } from './edits.mjs'
 const read = file => readFileSync(file,'utf8')
 const digest = text => createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('hex')
 const roots = ['frontend/src','src-tauri/src','crates/app-core/src','scripts','docs']
@@ -17,7 +17,7 @@ function snapshot(dir) {
       for (const child of readdirSync(path)) visit(rel + '/' + child)
     } else if (/\.(vue|ts|css|rs|mjs|md|tpl|json)$/.test(rel)) files[rel] = digest(read(path))
   }
-  roots.forEach(visit)
+  roots.filter(root => existsSync(join(dir,root))).forEach(visit)
   return files
 }
 const meta = JSON.parse(read('template.json'))
@@ -28,7 +28,7 @@ if (from === '--init' && !meta.files) {
   if (!from || !existsSync(join(from,'template.json')) || resolve(from) === resolve('.'))
     throw Error('npm run upgrade:template -- <新模板生成的同配置项目目录> [--apply]')
   const next = JSON.parse(read(join(from,'template.json')))
-  if (!isDeepStrictEqual(meta.modules,next.modules) || next.example !== meta.example) throw Error('模块或示例配置不同')
+  if ((meta.mode ?? 'full') !== (next.mode ?? 'full') || !isDeepStrictEqual(meta.modules,next.modules) || next.example !== meta.example) throw Error('模块或示例配置不同')
   const old = snapshot('.'), fresh = snapshot(from), edits = {}
   const conflicts = []
   for (const [file, hash] of Object.entries(fresh)) {
@@ -38,6 +38,7 @@ if (from === '--init' && !meta.files) {
     else {
       edits[file] = read(join(from,file))
       meta.files[file] = hash
+      if (meta.managed) meta.managed[file] = hash
     }
   }
   for (const file of Object.keys(meta.files)) if (!fresh[file]) conflicts.push(file)

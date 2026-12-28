@@ -26,7 +26,7 @@ const splash = brand.splash ? [
 
 // Use Cargo's actual feature graph, including transitive feature dependencies.
 const features = parse(readFileSync(new URL('../src-tauri/Cargo.toml', import.meta.url), 'utf8')).features as Record<string, string[]>
-const namesOfModules = catalog.features.map(([name]) => name)
+const namesOfModules = (catalog.features as string[][]).map(([name]) => name)
 const graph = Object.fromEntries(namesOfModules.map(name => [name, features[name].filter(dep => namesOfModules.includes(dep))]))
 const enabled = new Set(features.default)
 for (const name of enabled) for (const dependency of graph[name] ?? []) enabled.add(dependency)

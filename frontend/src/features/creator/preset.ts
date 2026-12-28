@@ -4,6 +4,7 @@ import catalog from '../../../modules.json'
 const keys = catalog.features.map(f => f[0])
 // Only these fields may cross the persistence boundary. Zod strips other form fields.
 export const preset = z.object({
+  mode: z.enum(['minimal','selected','full']).optional(),
   platform: z.enum(['windows','macos','both']).optional(),
   modules: z.array(z.enum(keys)).max(keys.length),
   accent: z.union([z.enum(['indigo','ocean','jade','berry']), z.string().regex(/^#[0-9a-f]{6}$/i)]),

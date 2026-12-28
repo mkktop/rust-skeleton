@@ -16,7 +16,7 @@ const emit = defineEmits<{
 
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'verified' | 'installing' | 'failed'
 import type { Release, Progress } from '../../shared/contracts'
-const beta = useStorage(config.identifier + '.updates.beta', props.info.version.includes('-beta.'))
+const beta = __SETTINGS__ ? useStorage(config.identifier + '.updates.beta', props.info.version.includes('-beta.')) : ref(props.info.version.includes('-beta.'))
 function selectTrack(value: boolean) {
   if (working.value || value === beta.value) return
   beta.value = value

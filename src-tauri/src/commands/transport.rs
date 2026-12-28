@@ -1,14 +1,22 @@
 // Only Rust selects endpoints. Do not expose an arbitrary URL or headers through IPC.
+#[cfg(any(feature = "updater", feature = "http-client"))]
 use reqwest::Client;
 #[cfg(feature = "http-client")]
 use reqwest::{RequestBuilder, Response};
-use std::time::{Duration, Instant};
+#[cfg(any(feature = "updater", feature = "http-client"))]
+use std::time::Duration;
+#[cfg(any(feature = "updater", feature = "downloads"))]
+use std::time::Instant;
 
-pub fn client() -> reqwest::Result<Client> {
+pub fn init_tls() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+}
+#[cfg(any(feature = "updater", feature = "http-client"))]
+pub fn client() -> reqwest::Result<Client> {
+    init_tls();
     let mut builder = Client::builder()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
@@ -41,12 +49,14 @@ pub async fn get(request: RequestBuilder) -> reqwest::Result<Response> {
     request.send().await
 }
 
+#[cfg(any(feature = "updater", feature = "downloads"))]
 pub struct Meter {
     last: Instant,
     start: Instant,
     speed: u64,
 }
 
+#[cfg(any(feature = "updater", feature = "downloads"))]
 impl Meter {
     pub fn new(kib: u32) -> Self {
         Self {

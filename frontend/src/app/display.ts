@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useStorage } from '@vueuse/core'
 import brand from '../../brand.json'
 import display from '../../display.json'
@@ -17,11 +17,11 @@ export function parseDisplay(raw: string) {
   } catch { /* Ignore malformed local preferences. */ }
   return { ...defaults }
 }
-export const shortcut = useStorage(config.identifier + '.palette-key', 'Ctrl+K', undefined, {
+export const shortcut = __SETTINGS__ ? useStorage(config.identifier + '.palette-key', 'Ctrl+K', undefined, {
   serializer: { read: value => /^Ctrl\+Shift\+[A-Z]$/.test(value) ? value : 'Ctrl+K', write: String },
-})
-export const appearance = useStorage(config.identifier + '.appearance.v1', { ...defaults }, undefined,
-  { serializer: { read: parseDisplay, write: JSON.stringify } })
+}) : ref('Ctrl+K')
+export const appearance = __SETTINGS__ ? useStorage(config.identifier + '.appearance.v1', { ...defaults }, undefined,
+  { serializer: { read: parseDisplay, write: JSON.stringify } }) : ref({ ...defaults })
 const tokens = ['primary','accent','hover','dark-primary','dark-accent','dark-hover']
 export const style = computed(() => ({
   '--radius': appearance.value.radius + 'px',

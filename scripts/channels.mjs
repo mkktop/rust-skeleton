@@ -1,4 +1,4 @@
-import { source, manifest } from './r2.mjs'
+import { source, manifest } from './artifacts.mjs'
 import { windows, platform } from './platforms.mjs'
 import { versionNumber } from './version.mjs'
 

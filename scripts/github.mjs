@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import semver from 'semver'
 import { repository, target, endpoint } from './channels.mjs'
 import { artifacts } from './platforms.mjs'
-import { verifyPublic } from './r2.mjs'
+import { verifyPublic } from './artifacts.mjs'
 
 export async function verifyGithub(provider, latest, files, request = fetch) {
   const dest = target(provider, latest.version)

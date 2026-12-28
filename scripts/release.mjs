@@ -3,11 +3,9 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, statSync, existsS
 import { resolve, join, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { parseArgs, isDeepStrictEqual } from 'node:util'
-import { S3Client } from '@aws-sdk/client-s3'
 import { providers, endpoint, metadata, target, combine } from './channels.mjs'
-import { publishGithub, verifyGithub } from './github.mjs'
 import { platforms, nativePlatform, artifacts } from './platforms.mjs'
-import { publish, verifyPublic } from './r2.mjs'
+import { verifyPublic } from './artifacts.mjs'
 import { versionPlan, versionFiles, withEdits, versionNumber } from './version.mjs'
 
 const cli = 'node_modules/@tauri-apps/cli/tauri.js'
@@ -40,7 +38,7 @@ function project() {
   if (!app || config.version != null || metadata.packages.some(p => p.version !== app.version)) {
     throw Error('请让应用和核心库沿用根 Cargo.toml 的工作区版本，不在 Tauri 配置中另设版本')
   }
-  return { app: app.name, version: versionNumber(app.version), target: metadata.target_directory, config }
+  return { app: app.name, updater:app.features.default?.includes('updater'), version: versionNumber(app.version), target: metadata.target_directory, config }
 }
 
 function updateConfig(sources) {
@@ -62,17 +60,9 @@ function updateConfig(sources) {
   return { sources, overlay }
 }
 
-function storage() {
-  const account = required('R2_ACCOUNT_ID')
-  if (!/^[0-9a-f]{32}$/i.test(account)) throw new Error('R2_ACCOUNT_ID 格式无效')
-  return {
-    bucket: required('R2_BUCKET'),
-    client: new S3Client({
-      region: 'auto', endpoint: 'https://' + account + '.r2.cloudflarestorage.com',
-      forcePathStyle: true, requestChecksumCalculation: 'WHEN_REQUIRED',
-      credentials: { accessKeyId: required('R2_ACCESS_KEY_ID'), secretAccessKey: required('R2_SECRET_ACCESS_KEY') },
-    }),
-  }
+const publishers = {
+  github: () => import('./github.mjs'),
+  r2: () => import('./r2.mjs'),
 }
 
 function checksums(dir, { file, dmg }) {
@@ -210,6 +200,7 @@ async function main() {
     return
   }
 
+  if (!current.updater) throw Error('请在 src-tauri/Cargo.toml 的默认功能中启用 updater 后再签名发布')
   const ctx = { ...current, ...updateConfig(sources), version: plan.version, test }
   // Keep the original Windows staging path. Both Mac bundles have their own subdirectory.
   const contexts = builds.map(build => ({ ...ctx, build, stage:build.dmg ? join(stage,build.id) : stage }))
@@ -247,7 +238,7 @@ async function main() {
   const dest = target(selected,ctx.version)
   const packages = artifacts(latest,files,dest.directory)
   if (flags.remote) {
-    if (selected.repo) await verifyGithub(selected,latest,files)
+    if (selected.repo) await (await publishers.github()).verifyGithub(selected,latest,files)
     else {
       await verifyPublic(dest.latest, Buffer.from(JSON.stringify(latest, null, 2)))
       for (const { url, bytes } of packages) await verifyPublic(url, bytes)
@@ -259,26 +250,21 @@ async function main() {
     console.log('全部平台验证通过，未上传。',stage)
     return
   }
-  const remote = selected.id === 'r2' ? storage() : null
-  try {
-    if (selected.repo) {
-      const commit = run('git',['rev-parse','HEAD'],{stdio:['ignore','pipe','inherit']}).toString().trim()
-      await publishGithub(selected, latest, files, required('GH_TOKEN'), commit)
-    } else if (remote) {
-      await publish(remote.client, remote.bucket, dest.base, latest, files)
-    } else {
-      const dir = join(stage, 'static', dest.beta ? 'beta' : '')
-      const folder = join(dir,'releases',ctx.version)
-      mkdirSync(folder,{recursive:true})
-      for (const { name, bytes } of packages) writeFileSync(join(folder,name),bytes)
-      writeFileSync(join(dir,'latest.json'),JSON.stringify(latest,null,2))
-      console.log('静态文件已导出，未上传。请先部署安装包，再部署清单。', join(stage,'static'))
-      return
-    }
-    console.log('更新已发布', dest.latest)
-  } finally {
-    remote?.client.destroy()
+  if (selected.repo) {
+    const commit = run('git',['rev-parse','HEAD'],{stdio:['ignore','pipe','inherit']}).toString().trim()
+    await (await publishers.github()).publishGithub(selected, latest, files, required('GH_TOKEN'), commit)
+  } else if (selected.id === 'r2') {
+    await (await publishers.r2()).publishR2(required, dest.base, latest, files)
+  } else {
+    const dir = join(stage, 'static', dest.beta ? 'beta' : '')
+    const folder = join(dir,'releases',ctx.version)
+    mkdirSync(folder,{recursive:true})
+    for (const { name, bytes } of packages) writeFileSync(join(folder,name),bytes)
+    writeFileSync(join(dir,'latest.json'),JSON.stringify(latest,null,2))
+    console.log('静态文件已导出，未上传。请先部署安装包，再部署清单。', join(stage,'static'))
+    return
   }
+  console.log('更新已发布', dest.latest)
 }
 
 main().catch(error => { console.error(error.message); process.exitCode = 1 })

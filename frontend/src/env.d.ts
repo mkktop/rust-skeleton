@@ -19,3 +19,7 @@ declare const __MULTI_WINDOW__: boolean
 declare const __ONBOARDING__: boolean
 declare const __FILE_TOOLS__: boolean
 declare const __GENERATED__: boolean
+declare const __SETTINGS__: boolean
+declare const __LOGGING__: boolean
+declare const __DIAGNOSTICS__: boolean
+declare const __UPDATER__: boolean

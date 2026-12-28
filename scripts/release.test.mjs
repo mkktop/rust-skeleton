@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { source, manifest, publish, file, verifyPublic } from './r2.mjs'
+import { publish } from './r2.mjs'
+import { source, manifest, file, verifyPublic } from './artifacts.mjs'
 
 const base = source('https://updates.example.org/tools/demo')
 const release = manifest(base, '1.1.0', 'signature\n', 'notes')

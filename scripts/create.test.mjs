@@ -2,6 +2,7 @@ import { parse } from 'smol-toml'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -13,7 +14,7 @@ const make = (dir, ...args) => spawnSync(process.execPath,
 const json = file => JSON.parse(readFileSync(join(temp, file), 'utf8'))
 
 test('new project has an isolated identity and no example or private assets', () => {
-  const result = make('minimal', '--platform', 'windows', '--name', 'plain-app', '--product', '独立工具', '--version', '1.2.3',
+  const result = make('minimal', '--mode', 'full', '--modules','single-instance,window-state,log-viewer', '--platform', 'windows', '--name', 'plain-app', '--product', '独立工具', '--version', '1.2.3',
     '--id', 'dev.qa.plain', '--r2-url', 'https://updates.example.org/plain')
   assert.equal(result.status, 0, result.stderr)
   const cfg = json('minimal/src-tauri/tauri.conf.json')
@@ -25,14 +26,14 @@ test('new project has an isolated identity and no example or private assets', ()
     assert.doesNotMatch(readFileSync(join(temp, 'minimal', file), 'utf8'), /creator/i)
   }
   assert.deepEqual(parse(readFileSync(join(temp, 'minimal/src-tauri/Cargo.toml'), 'utf8')).features.default,
-    ['single-instance', 'window-state', 'log-viewer'])
+    ['single-instance', 'window-state', 'log-viewer', 'updater'])
   assert.ok(existsSync(join(temp, 'minimal/src-tauri/icons/icon.ico')))
   assert.ok(existsSync(join(temp, 'minimal/docs/UI.md')))
   assert.ok(existsSync(join(temp, 'minimal/docs/SERVICES.md')))
   for (const file of ['docs/RELIABILITY.md', 'docs/BRANDING.md', 'src-tauri/src/health.rs', 'frontend/src/app/Recovery.vue']) {
     assert.ok(existsSync(join(temp, 'minimal', file)), file)
   }
-  assert.match(readFileSync(join(temp, 'minimal/.github/workflows/windows.yml'), 'utf8'),
+  assert.doesNotMatch(readFileSync(join(temp, 'minimal/.github/workflows/windows.yml'), 'utf8'),
     /if: hashFiles\('tests\/ui\/package-lock\.json'\) != ''/)
   assert.ok(existsSync(join(temp, 'minimal/frontend/src/shared/ui/UiTable.vue')))
   assert.match(readFileSync(join(temp, 'minimal/README.md'), 'utf8'), /docs\/UI\.md/)
@@ -46,7 +47,7 @@ test('new project has an isolated identity and no example or private assets', ()
 })
 
 test('generated release workflow previews the project version and refuses a secret as public key', () => {
-  const result = make('release', '--name', 'release-demo', '--version', '1.2.3', '--product', '发布测试')
+  const result = make('release','--mode','full', '--name', 'release-demo', '--version', '1.2.3', '--product', '发布测试')
   assert.equal(result.status, 0, result.stderr)
   const cwd = join(temp, 'release')
   for (const file of ['.github/workflows/release.yml', 'scripts/version.mjs', 'docs/RELEASE.md']) {
@@ -72,7 +73,7 @@ test('example and custom icon are optional', () => {
   assert.equal(result.status, 0, result.stderr)
   assert.ok(existsSync(join(temp, 'demo/frontend/src/features/text_stats/TextStats.vue')))
   assert.ok(existsSync(join(temp, 'demo/frontend/src/assets/mark.png')))
-  assert.equal(json('demo/release.json').baseUrl, '')
+  assert.ok(!existsSync(join(temp,'demo/release.json')))
   assert.deepEqual(parse(readFileSync(join(temp, 'demo/src-tauri/Cargo.toml'), 'utf8')).features.default, [])
 })
 
@@ -97,7 +98,9 @@ test('desktop JSON creates a themed project with an isolated signing key and nev
   mkdirSync(home)
   const password = randomUUID()
   const generate = dir => spawnSync(process.execPath, ['scripts/create.mjs', '--desktop'], {
-    encoding: 'utf8', env: { ...process.env, USERPROFILE: home, HOME: home },
+    encoding: 'utf8', env: { ...process.env, USERPROFILE: home, HOME: home,
+      RUSTUP_HOME:process.env.RUSTUP_HOME ?? join(homedir(),'.rustup'),
+      CARGO_HOME:process.env.CARGO_HOME ?? join(homedir(),'.cargo') },
     input: JSON.stringify({
       name: 'desk-tool', product: '测试工具', id: 'dev.qa.desktop', version: '1.2.0',
       dir: resolve(temp, dir), accent: 'jade', modules: 'none', password, keygen: true,
@@ -150,9 +153,11 @@ test('an invalid icon leaves the destination available for a retry', () => {
 })
 
 test('page registration is reversible on conflict and repeated names cannot replace work', () => {
-  const result = make('pages','--name','page-check','--modules','none')
+  const result = make('pages','--mode','selected','--name','page-check','--modules','none')
   assert.equal(result.status,0,result.stderr)
   const cwd = join(temp,'pages')
+  const deps = () => parse(readFileSync(join(cwd,'src-tauri/Cargo.toml'),'utf8')).dependencies
+  assert.ok(!deps()['app-core'])
   const run = (...args) => spawnSync(process.execPath, ['scripts/add.mjs','page',...args], { cwd,encoding:'utf8' })
   assert.equal(run('device-list','设备列表','Devices').status,0)
   const registry = join(cwd,'frontend/src/app/pages.ts')
@@ -162,6 +167,7 @@ test('page registration is reversible on conflict and repeated names cannot repl
   assert.notEqual(run('../other').status,0)
   assert.equal(readFileSync(registry,'utf8'), original)
   assert.ok(readFileSync(join(cwd,'src-tauri/src/lib.rs'),'utf8').includes('page_device_list::summarize_device_list'))
+  assert.equal(deps()['app-core'].path,'../crates/app-core')
 })
 
 test('upgrade previews changes and protects locally edited sources', () => {
@@ -217,7 +223,7 @@ test('project can ship GitHub-first updates with R2 and custom mirrors', () => {
 
 test('macOS and dual-platform projects carry native packaging, CI and no Mac window effects', () => {
   for (const platform of ['macos','both']) {
-    const run = make(platform,'--name','platform-test','--platform',platform,'--effect','mica','--titlebar','custom')
+    const run = make(platform,'--mode','full','--name','platform-test','--platform',platform,'--effect','mica','--titlebar','custom')
     assert.equal(run.status,0,run.stderr)
     assert.equal(json(platform+'/desktop-targets.json').platform,platform)
     for (const path of ['src-tauri/icons/icon.icns','.github/workflows/macos.yml','scripts/mac-smoke.mjs','scripts/platforms.mjs']) {
@@ -225,7 +231,7 @@ test('macOS and dual-platform projects carry native packaging, CI and no Mac win
     }
     assert.equal(existsSync(join(temp,platform,'.github/workflows/windows.yml')),platform === 'both')
     const workflow = readFileSync(join(temp,platform,'.github/workflows/macos.yml'),'utf8')
-    assert.equal(workflow,readFileSync('.github/workflows/macos.yml','utf8'))
+    assert.match(workflow,/macos_keychain_roundtrip/)
     assert.match(readFileSync(join(temp,platform,'docs/RELEASE.md'),'utf8'),/macos-arm64-cross-dmg/)
     const mac = json(platform+'/src-tauri/tauri.macos.conf.json')
     const cfg = json(platform+'/src-tauri/tauri.conf.json')
@@ -235,4 +241,87 @@ test('macOS and dual-platform projects carry native packaging, CI and no Mac win
     assert.equal(json(platform+'/frontend/display.json').effect, platform === 'both' ? 'mica' : 'none')
   }
   assert.notEqual(make('unknown','--name','unknown','--platform','invalid').status,0)
+})
+
+test('minimal means only a Vue window with no optional toolchain or release surface', () => {
+  const result = make('bare','--name','bare-app','--platform','both','--modules','none')
+  assert.equal(result.status,0,result.stderr)
+  const file = path => join(temp,'bare',path)
+  assert.equal(json('bare/template.json').mode,'minimal')
+  for (const required of ['AGENTS.md','frontend/src/App.vue','src-tauri/src/main.rs','.github/workflows/macos.yml']) {
+    assert.ok(existsSync(file(required)),required)
+  }
+  for (const removed of ['scripts','docs','release.json','crates','src-tauri/tests','src-tauri/capabilities',
+    '.github/workflows/release.yml','frontend/src/features','frontend/src/shared','src-tauri/src/commands','src-tauri/icons/android']) {
+    assert.ok(!existsSync(file(removed)),removed)
+  }
+  assert.deepEqual(Object.keys(parse(readFileSync(file('src-tauri/Cargo.toml'),'utf8')).dependencies),['tauri'])
+  assert.deepEqual(Object.keys(json('bare/frontend/package.json').dependencies),['vue'])
+  assert.deepEqual(Object.keys(json('bare/package.json').devDependencies),['@tauri-apps/cli'])
+  const lock = json('bare/package-lock.json').packages
+  for (const dep of ['zod','pinia','vue-router','vitest','@aws-sdk/client-s3']) assert.ok(!lock['node_modules/' + dep],dep)
+  assert.doesNotMatch(readFileSync(file('Cargo.lock'),'utf8'),/tauri-plugin-updater|tracing-appender|rusqlite|keyring/)
+  assert.doesNotMatch(readFileSync(file('.github/workflows/macos.yml'),'utf8'),/keychain_roundtrip|mac-smoke|test:release/)
+  for (const args of [['--mode','other'], ['--mode','minimal','--example'], ['--mode','minimal','--modules','tray'],
+    ['--mode','minimal','--github-repo','org/app']]) {
+    assert.notEqual(make('bad-mode','--name','bad-mode',...args).status,0)
+    assert.ok(!existsSync(join(temp,'bad-mode')))
+  }
+})
+
+test('downloads keep HTTP and progress but omit the updater, logging, settings IO and file tasks', () => {
+  const result = make('lean','--name','lean-tool','--modules','downloads')
+  assert.equal(result.status,0,result.stderr)
+  assert.deepEqual(json('lean/template.json').enabled,['downloads','http-client'])
+  const manifest = parse(readFileSync(join(temp,'lean/src-tauri/Cargo.toml'),'utf8'))
+  assert.deepEqual(Object.keys(manifest.features).sort(),['default','downloads','http-client'])
+  assert.ok(manifest.dependencies.reqwest)
+  assert.ok(!manifest.dependencies['tauri-plugin-updater'])
+  for (const path of ['src-tauri/src/commands/progress.rs','src-tauri/src/commands/http.rs','frontend/src/features/tools/Downloads.vue']) {
+    assert.ok(existsSync(join(temp,'lean',path)),path)
+  }
+  for (const path of ['src-tauri/src/health.rs','src-tauri/src/platform/settings/persistence.rs','src-tauri/src/files.rs',
+    'src-tauri/src/commands/updates.rs','src-tauri/src/commands/updates','frontend/src/features/updates','frontend/src/app/Recovery.vue',
+    'scripts/github.mjs','scripts/r2.mjs','docs/RELEASE.md','scripts/release.mjs','docs/RELIABILITY.md','release.json']) {
+    assert.ok(!existsSync(join(temp,'lean',path)),path)
+  }
+  assert.doesNotMatch(readFileSync(join(temp,'lean/frontend/src/main.ts'),'utf8'),/startup_info|report_fault|Recovery/)
+})
+
+test('GitHub-only delivery does not ship an R2 client or R2 workflow', () => {
+  const result = make('gh','--name','github-only','--modules','none','--github-repo','org/app')
+  assert.equal(result.status,0,result.stderr)
+  assert.deepEqual(json('gh/template.json').enabled,['updater'])
+  assert.ok(!existsSync(join(temp,'gh/scripts/r2.mjs')))
+  assert.ok(!json('gh/package-lock.json').packages['node_modules/@aws-sdk/client-s3'])
+  const workflow = readFileSync(join(temp,'gh/.github/workflows/release.yml'),'utf8')
+  assert.match(workflow,/publish_github:/)
+  assert.doesNotMatch(workflow,/R2_|--provider r2/)
+  const plan = spawnSync(process.execPath,['scripts/release.mjs','plan'], { cwd:join(temp,'gh'), encoding:'utf8' })
+  assert.equal(plan.status,0,plan.stderr)
+  assert.match(plan.stdout,/github\.com\/org\/app/)
+})
+
+test('module management previews, resolves dependencies and refuses to overwrite edited files', () => {
+  const project = join(temp,'change')
+  assert.equal(make('change','--name','changes','--modules','none').status,0)
+  const run = (...args) => spawnSync(process.execPath,['scripts/modules.mjs',project,...args],{encoding:'utf8'})
+  const preview = run('add','sqlite')
+  assert.equal(preview.status,0,preview.stderr)
+  assert.equal(json('change/template.json').mode,'minimal')
+  const add = run('add','sqlite','--apply')
+  assert.equal(add.status,0,add.stderr)
+  assert.deepEqual(json('change/template.json').enabled,['sqlite','tasks','drop-files'])
+  assert.match(run('remove','tasks','--apply').stderr,/sqlite/)
+  const page = join(project,'src-tauri/src/files.rs')
+  const original = readFileSync(page,'utf8')
+  writeFileSync(page,original + '// personal work\n')
+  assert.match(run('remove','sqlite','--apply').stderr,/files\.rs/)
+  assert.equal(readFileSync(page,'utf8'),original + '// personal work\n')
+  assert.ok(existsSync(join(project,'src-tauri/src/platform/database.rs')))
+  writeFileSync(page,original)
+  const remove = run('remove','sqlite','--apply')
+  assert.equal(remove.status,0,remove.stderr)
+  assert.equal(json('change/template.json').mode,'minimal')
+  assert.ok(!existsSync(page))
 })

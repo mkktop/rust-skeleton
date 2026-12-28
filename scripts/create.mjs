@@ -7,12 +7,13 @@ import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { platforms } from './platforms.mjs'
+import { specialize, record } from './scaffold.mjs'
 import { providers } from './channels.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
 const defaultPlatform = process.platform === 'darwin' ? 'macos' : 'windows'
-const strings = ['platform', 'name', 'product', 'id', 'version', 'dir', 'r2-url', 'github-repo', 'static-url', 'primary', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
+const strings = ['mode', 'platform', 'name', 'product', 'id', 'version', 'dir', 'r2-url', 'github-repo', 'static-url', 'primary', 'icon', 'modules', 'accent', 'tagline', 'layout', 'home', 'density', 'radius', 'titlebar', 'effect']
 const accents = JSON.parse(readFileSync(join(root, 'frontend/src/app/palettes.json'), 'utf8'))
 const catalog = JSON.parse(readFileSync(join(root, 'frontend/modules.json'), 'utf8'))
 const preset = catalog.recommended.join(',')
@@ -20,7 +21,7 @@ const modules = catalog.features.map(([key]) => key)
 const flags = ['example', 'keygen', 'git', 'skip-check', 'no-splash', 'help']
 const options = Object.fromEntries([...strings, ...flags].map(key => [key,
   { type: strings.includes(key) ? 'string' : 'boolean' }]))
-const read = path => readFileSync(path, 'utf8')
+const read = path => readFileSync(path, 'utf8').replaceAll('\r\n','\n')
 const json = path => JSON.parse(read(path))
 const writeJson = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
 
@@ -38,20 +39,21 @@ async function ask() {
     const id = await field('应用标识', 'com.example.' + name)
     const version = await field('初始版本', '0.1.0')
     const dir = await field('新项目目录', resolve(root, '..', name))
-    const example = await yes('保留文本统计示例')
+    const mode = await field('生成模式（minimal 仅窗口、selected 按需、full 保留全部源码）', 'selected')
+    const example = mode !== 'minimal' && await yes('保留文本统计示例')
     console.log('可选模块 ' + modules.join(', '))
-    const selected = await field('模块（逗号分隔，all 全选，none 不选）', preset)
+    const selected = mode === 'minimal' ? 'none' : await field('模块（逗号分隔，all 全选，none 不选）', mode === 'full' ? 'all' : preset)
     const icon = await field('图标文件（PNG 或 SVG，留空使用默认图标）')
     const accent = await field('配色（indigo、ocean、jade、berry 或 #RRGGBB）', 'indigo')
     const hideSplash = await yes('关闭启动页')
     const tagline = hideSplash ? '' : await field('启动页副标题（选填）')
-    const github = await field('GitHub Releases 公开仓库（owner/repo，选填）')
-    const url = await field('R2 公开更新目录（HTTPS，选填）')
-    const custom = await field('自定义 HTTPS 目录（选填）')
+    const github = mode === 'minimal' ? '' : await field('GitHub Releases 公开仓库（owner/repo，选填）')
+    const url = mode === 'minimal' ? '' : await field('R2 公开更新目录（HTTPS，选填）')
+    const custom = mode === 'minimal' ? '' : await field('自定义 HTTPS 目录（选填）')
     const primary = [github,url,custom].filter(Boolean).length > 1 ? await field('主更新源（github、r2 或 custom）',github ? 'github' : 'r2') : ''
     const keygen = url || custom || github ? await yes('生成新的签名密钥') : false
     const git = await yes('初始化 Git 仓库')
-    return { name, platform, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
+    return { name, mode, platform, product, id, version, dir, example, icon, accent, tagline, 'no-splash': hideSplash,
       'r2-url': url, 'github-repo':github, 'static-url':custom, primary, keygen, git, modules: selected }
   } finally { input.close() }
 }
@@ -96,9 +98,13 @@ function validate(o) {
   display.radius = Number(display.radius)
   if (o.platform === 'macos') Object.assign(display, { titlebar:'native', effect:'none' })
   o.display = display
-  const selected = o.modules ?? preset
+  o.mode ??= o.modules === 'none' && !o.example && !sources.length ? 'minimal' : 'selected'
+  if (!['minimal','selected','full'].includes(o.mode)) throw Error('请使用 minimal、selected 或 full 模式')
+  const selected = o.modules ?? (o.mode === 'minimal' ? 'none' : o.mode === 'full' ? 'all' : preset)
   o.modules = selected === 'all' ? modules : selected === 'none' ? [] :
     [...new Set(selected.split(',').map(s => s.trim()))]
+  if (sources.length && !o.modules.includes('updater')) o.modules.push('updater')
+  if (o.mode === 'minimal' && (o.modules.length || o.example)) throw Error('极简模式不能包含模块、示例或更新源')
   for (const feature of o.modules) {
     if (!modules.includes(feature)) throw Error('未知模块 ' + feature + '，可选 ' + modules.join(', '))
   }
@@ -152,6 +158,7 @@ async function render(o, dir, key) {
   }
 
   function copy(path) {
+    if (o.mode === 'minimal' && /^(crates|docs|scripts|src-tauri\/(src|tests|capabilities)|frontend\/src\/(features|app|shared))(\/|$)/.test(path)) return
     const from = join(root, path)
     const stat = lstatSync(from)
     if (stat.isSymbolicLink()) throw Error('模板源码中不应包含链接 ' + path)
@@ -166,10 +173,10 @@ async function render(o, dir, key) {
       copyFileSync(from, dest(path))
     }
   }
-  for (const file of ['.gitignore', 'LICENSE', 'frontend/modules.json', 'scripts/add.mjs', 'scripts/templates', 'scripts/contracts.mjs', 'scripts/upgrade.mjs', 'scripts/check.mjs', 'docs/MODULES.md', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
+  for (const file of ['.gitignore', 'LICENSE', 'frontend/modules.json', 'scripts/edits.mjs', 'scripts/add.mjs', 'scripts/templates', 'scripts/contracts.mjs', 'scripts/upgrade.mjs', 'scripts/check.mjs', 'docs/MODULES.md', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json',
     'frontend/index.html', 'frontend/src', 'frontend/package.json', 'frontend/tsconfig.json', 'frontend/vite.config.ts',
     'src-tauri/src', 'src-tauri/tests', 'src-tauri/capabilities', 'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/build.rs',
-    'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/r2.mjs', 'scripts/channels.mjs', 'scripts/github.mjs',
+    'crates/app-core/Cargo.toml', 'crates/app-core/src', 'scripts/release.mjs', 'scripts/artifacts.mjs', 'scripts/r2.mjs', 'scripts/channels.mjs', 'scripts/github.mjs',
     'scripts/platforms.mjs', 'scripts/release.test.mjs', 'scripts/version.mjs', 'scripts/version.test.mjs',
     'docs/R2-UPDATES.md', 'docs/RELEASE.md', 'docs/DESKTOP.md', 'docs/UI.md', 'docs/SERVICES.md',
     'docs/RELIABILITY.md', 'docs/BRANDING.md',
@@ -179,7 +186,7 @@ async function render(o, dir, key) {
   if (o.platform !== 'windows') {
     copy('.github/workflows/macos.yml')
     copy('src-tauri/tauri.macos.conf.json')
-    copy('scripts/mac-smoke.mjs')
+    if (o.mode !== 'minimal') copy('scripts/mac-smoke.mjs')
   }
   const edit = (file, fn) => writeFileSync(dest(file), fn(read(dest(file))))
   const configure = (file, fn) => {
@@ -191,6 +198,7 @@ async function render(o, dir, key) {
   const ui = o.name + '-frontend'
   configure('package.json', pkg => {
     pkg.name = o.name
+    delete pkg.scripts.modules
     delete pkg.scripts.create
     delete pkg.scripts['test:unit']
     delete pkg.scripts['test:matrix']
@@ -235,8 +243,8 @@ async function render(o, dir, key) {
     lock.package.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name))
     return '# This file is automatically @generated by Cargo.\n' + stringify(lock)
   })
-  writeFileSync(dest('src-tauri/src/main.rs'), read(join(root, 'scripts/templates/main.rs.tpl')))
-  for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs', 'src-tauri/src/commands/mod.rs', 'crates/app-core/src/lib.rs']) {
+  if (o.mode !== 'minimal') writeFileSync(dest('src-tauri/src/main.rs'), read(join(root, 'scripts/templates/main.rs.tpl')))
+  if (o.mode !== 'minimal') for (const file of ['frontend/src/app/pages.ts', 'src-tauri/src/lib.rs', 'src-tauri/src/commands/mod.rs', 'crates/app-core/src/lib.rs']) {
     edit(file, text => sections(text, o.example))
   }
   writeJson(dest('template.json'), { version: templateVersion, modules: o.modules, example: !!o.example })
@@ -251,7 +259,7 @@ async function render(o, dir, key) {
   run(process.execPath, [cli, 'icon', mark, '-o', 'src-tauri/icons'], true)
   const release = o.release
   writeFileSync(dest('CHANGELOG.md'), '# 更新日志\n\n## [未发布]\n\n## [' + o.version + ']\n\n- ' + o.product + ' 首次发布。\n')
-  writeFileSync(dest('README.md'), [
+  if (o.mode === 'full') writeFileSync(dest('README.md'), [
     '# ' + o.product, '', '使用边界见 [LICENSE](LICENSE)。开发工具说明见 [模块指南](docs/MODULES.md)。', '', '应用标识 ' + o.id + '，来源模板版本 ' + templateVersion + '。', '',
     '运行 npm ci 后使用 npm run dev 启动桌面应用。npm run web 可单独调试前端。', '',
     '在 frontend/brand.json 修改主题色和启动页，参见[品牌与图标](docs/BRANDING.md)。', '',
@@ -260,11 +268,18 @@ async function render(o, dir, key) {
     '使用 cargo test --workspace 检查 Rust，npm run build 构建本地安装包。参见[安全模式与诊断](docs/RELIABILITY.md)。', '',
     '使用 npm run release:plan 预览版本与更新说明。参见 [自动发布](docs/RELEASE.md) 和 [R2 配置](docs/R2-UPDATES.md)。', '',
   ].join('\n'))
-  run(process.execPath, [join(root, "scripts/contracts.mjs")])
-  run(process.execPath, [join(root, "scripts/upgrade.mjs"), "--init"])
+  const npm = args => {
+    if (process.env.npm_execpath) run(process.execPath, [process.env.npm_execpath, ...args])
+    else if (process.platform === 'win32') run('cmd.exe', ['/d', '/c', 'npm', ...args])
+    else run('npm', args)
+  }
+  specialize({ o, dir, dest, edit, configure, desktop, workspace, catalog, run, npm })
+  if (o.mode !== 'minimal') {
+    run(process.execPath, [join(root, 'scripts/contracts.mjs')])
+    run(process.execPath, [join(root, 'scripts/upgrade.mjs'), '--init'])
+  }
   if (o.git) run('git', ['init', '-b', 'main'])
   if (!o['skip-check']) {
-    const npm = args => run(process.execPath, [process.env.npm_execpath, ...args])
     npm(['ci', '--no-audit', '--no-fund'])
     npm(['run', 'build:web'])
     run('cargo', ['check', '--workspace', '--locked'])
@@ -280,7 +295,8 @@ async function render(o, dir, key) {
     } else run(process.execPath, [cli, 'signer', 'generate', '-w', key])
     release.pubkey = read(key + '.pub').trim()
   }
-  writeJson(dest('release.json'), release)
+  if (o.mode === 'full' || o.modules.includes('updater')) writeJson(dest('release.json'), release)
+  record(dir, o)
 }
 
 const desktop = process.argv.length === 3 && process.argv[2] === '--desktop'
@@ -291,7 +307,7 @@ try {
     o['skip-check'] = true
     if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
   }
-  if (o.help) console.log('npm run create -- --name my-tool [--platform windows|macos|both] [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
+  if (o.help) console.log('npm run create -- --name my-tool [--mode minimal|selected|full] [--platform windows|macos|both] [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
   else {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name

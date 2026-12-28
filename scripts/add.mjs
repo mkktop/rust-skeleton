@@ -1,5 +1,7 @@
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { withEdits } from './version.mjs'
+import { execFileSync } from 'node:child_process'
+import { parse } from 'smol-toml'
+import { withEdits } from './edits.mjs'
 const [kind, id, zh, en] = process.argv.slice(2)
 if (kind !== 'page' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id ?? '') || id.length > 48 ||
   /^(con|prn|aux|nul|com\d|lpt\d|creator|text-stats)$/.test(id)) throw Error('npm run add -- page my-page 中文名称 "Page title"')
@@ -31,8 +33,14 @@ const edits = {
   [lib]: insert(lib, '// pages:commands', 'commands::page_' + slug + '::summarize_' + slug + ',\n                '),
 }
 for (const path of ['crates/app-core/src/lib.rs', 'src-tauri/src/commands/mod.rs']) {
-  edits[path] = read(path).trimEnd() + '\n// Page: ' + id + '\npub mod page_' + slug + ';\n'
+  const current = read(path).trimEnd()
+  edits[path] = (current ? current + '\n' : '') + '// Page: ' + id + '\npub mod page_' + slug + ';\n'
 }
+// The empty shell has no business dependency until it registers its first command.
+const manifest = 'src-tauri/Cargo.toml'
+const cargo = read(manifest)
+const linkCore = !parse(cargo).dependencies['app-core']
+if (linkCore) edits[manifest] = cargo.trimEnd() + '\n\n[dependencies.app-core]\npath = "../crates/app-core"\n'
 mkdirSync(base)
 const created = []
 try {
@@ -41,6 +49,7 @@ try {
       writeFileSync(file, data, { flag: 'wx' })
       created.push(file)
     }
+    if (linkCore) execFileSync('cargo',['update','--workspace','--offline'], { stdio:'inherit' })
   })
   console.log('已注册 ' + base)
 } catch (error) {

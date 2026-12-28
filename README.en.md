@@ -33,7 +33,7 @@
 
 All rights reserved. Public visibility does not grant permission to reuse or distribute this code. See [LICENSE](LICENSE).
 
-Generate a standalone app for **Windows x64 or macOS (Apple Silicon and Intel)** from a desktop wizard or the command line. Choose from 20 desktop modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
+Generate a standalone app for **Windows x64 or macOS (Apple Silicon and Intel)** from a desktop wizard or the command line. Choose from 24 optional modules, preview your icon and theme, and take the generated source with you. Each app has its own identifier, settings directory and release scripts.
 
 <p align="center">
   <a href="docs/images/wizard-en.png"><img src="docs/images/wizard-en.png" width="760" alt="New project wizard showing icon and accent controls alongside a live preview of the Batch Tools splash screen"></a>
@@ -92,7 +92,7 @@ npm run dev
 
 The CLI installs dependencies, builds the frontend and checks the Rust workspace. This example enables a system tray, single-instance behavior and a log viewer. Selecting `sqlite` also enables background jobs and file drop. Open **Files** to process a batch.
 
-**A new app without a business page opens Overview or Task Center.** Generated projects omit the wizard and, by default, the text analysis example. The [first page you register](#add-a-page) becomes the start page. Pass `--example` when creating the project to keep text analysis.
+**In selected and full modes, a new app without a business page opens Overview or Task Center.** Generated projects omit the wizard and, by default, the text analysis example. The [first page you register](#add-a-page) becomes the start page. Pass `--example` when creating the project to keep text analysis.
 
 <details>
 <summary><strong>Generator options and defaults</strong></summary>
@@ -105,6 +105,7 @@ The CLI installs dependencies, builds the frontend and checks the Rust workspace
 | `--example` · `--icon` | Keep the text analysis example or supply a square PNG or SVG icon. These options are independent |
 | `--accent` | Choose `indigo` (default), `ocean`, `jade`, `berry` or a hex color such as `"#067967"` |
 | `--tagline` · `--no-splash` | Set the splash tagline or disable the splash screen |
+| `--mode` | Choose `minimal`, `selected` (default) or `full` |
 | `--modules` | Pass a comma-separated list, `all` or `none` to replace the default selection |
 | `--github-repo` · `--r2-url` · `--static-url` | Public GitHub repository, R2 URL and custom HTTPS directory. Multiple sources are supported |
 | `--platform` | `windows`, `macos` or `both`. Defaults to the host OS. macOS includes both architectures. |
@@ -129,16 +130,17 @@ Run `npm run dev` from the template directory to try both examples. The screensh
 
 ## Desktop modules
 
-The template enables all 20 modules. Choose a preset when generating your app.
+Choose a generation mode in the wizard or pass `--mode` to the CLI.
 
-- **Minimal** (`--modules none`) keeps themes, preferences, logging and the updater.
-- **Recommended** (default) adds single instance, window state and a log viewer.
-- **All** (`--modules all`) enables every module below.
+- **Minimal** (`--mode minimal` or `--modules none` alone) generates a Vue page and a Tauri window. No router, persistence, logs, updater, example or release tools.
+- **Selected** (default) keeps the shell and the selected modules with their dependencies. The recommended selection includes single instance, window state, log viewer and persistent settings. Use `--mode selected --modules none` for an empty shell.
+- **Full** (`--mode full`) retains all 24 modules and release tools. All modules start enabled unless you specify `--modules`.
 
-Pass `--modules` to choose a custom set. To change it later, edit the `default` list under `[features]` in the generated app’s [src-tauri/Cargo.toml](src-tauri/Cargo.toml) and rebuild.
+Providing an update source enables `updater`. Minimal mode rejects examples and update sources. Each project has an `AGENTS.md` guide and a `template.json` baseline. From the template repo, preview a change with `npm run modules -- ../my-app add tray,sqlite`. Append `--apply` to write the changes. Use `remove` to disable modules. The tool stops on conflicts with local edits.
 
 | Area | Cargo features | Behavior |
 | --- | --- | --- |
+| Infrastructure | `settings` · `logging` · `diagnostics` · `updater` | Persistent preferences, file logs, diagnostics and recovery, signed updates |
 | Files and downloads | `file-tools` · `downloads` | Recursive selection, batch copies, resumable and rate-limited downloads |
 | Devices and messages | `serial` · `websocket` | Serial text I/O, WSS heartbeat and reconnect |
 | App experience | `cache` · `multi-window` · `onboarding` | Local cache, companion window and welcome guide |

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Appearance from './Appearance.vue'
 import { appearance, shortcut, defaults as initialDisplay } from '../../app/display'
-import { t } from '../../shared/i18n'
+import { tr, t } from '../../shared/i18n'
 import { computed, ref } from 'vue'
 import UiIcon from '../../shared/ui/UiIcon.vue'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog.vue'
@@ -13,10 +13,13 @@ import { defaults, type Preferences, type SettingsInfo } from './api'
 defineProps<{ info: SettingsInfo; busy: boolean }>()
 const emit = defineEmits<{ update: [patch: Partial<Preferences>] }>()
 const section = defineModel<'general' | 'data' | 'support'>('section', { required: true })
+const persistent = __SETTINGS__
+const logging = __LOGGING__
+const support = __UPDATER__ || __DIAGNOSTICS__
 const sections = computed(() => [
   { id: 'general', label: t('常规'), icon: 'panel' },
   { id: 'data', label: t('数据与服务'), icon: 'database' },
-  ...(!preview ? [{ id: 'support', label: t('更新与诊断'), icon: 'pulse' }] as const : []),
+  ...(support && !preview ? [{ id: 'support', label: t('更新与诊断'), icon: 'pulse' }] as const : []),
 ] as const)
 const themes = computed(() => [
   { id: 'system', label: t('跟随系统') },
@@ -76,9 +79,9 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
   <slot v-if="section === 'data'" name="data" />
   <section v-if="section === 'data'" class="panel card">
     <h2>{{ t('本地数据') }}</h2>
-    <p v-if="preview">{{ t('浏览器预览仅保存本地偏好。使用桌面版可查看配置和日志位置。') }}</p>
+    <p v-if="preview && persistent">{{ t('浏览器预览仅保存本地偏好。使用桌面版可查看配置和日志位置。') }}</p>
     <template v-else>
-      <div v-for="entry in [{ name: t('配置文件'), path: info.configPath }, { name: t('日志目录'), path: info.logDir }]"
+      <div v-for="entry in [...(persistent ? [{ name: t('配置文件'), path: info.configPath }] : []), ...(logging ? [{ name: t('日志目录'), path: info.logDir }] : [])]"
         :key="entry.name" class="row">
         <div>
           {{ entry.name }}
@@ -88,7 +91,8 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
           <UiIcon name="copy" />
         </button>
       </div>
-      <p role="status">{{ t('设置自动保存。日志按天轮换，最多保留 7 个文件。') }}</p>
+      <p v-if="!persistent">{{ tr('偏好仅在本次运行中生效。','Preferences last for this session only.') }}</p>
+      <p v-if="persistent && logging" role="status">{{ t('设置自动保存。日志按天轮换，最多保留 7 个文件。') }}</p>
     </template>
   </section>
 </template>
