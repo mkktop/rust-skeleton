@@ -110,6 +110,7 @@ function frontend({ has, edit, configure, remove, dest, catalog }) {
   }
   if (!has('updater')) remove(features + 'updates')
   if (!views['tools/Storage']) remove(features + 'tools/cache.ts')
+  if (!views['tools/Connection']) remove(features + 'tools/serial.ts')
   if (!store) {
     remove(features + 'tools/center.ts')
     configure('frontend/package.json', pkg => { delete pkg.dependencies.pinia })

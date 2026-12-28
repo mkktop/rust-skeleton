@@ -3,7 +3,9 @@ export function localCache(storage: Storage, namespace: string, limit = 1024 * 1
   type Entry = [string, string, number]
   const key = namespace + '.cache.v1'
   function read(): Entry[] {
-    const data: unknown = JSON.parse(storage.getItem(key) || '[]')
+    let data: unknown
+    // Unreadable data would otherwise block every later save. The next write replaces it.
+    try { data = JSON.parse(storage.getItem(key) || '[]') } catch { return [] }
     if (!Array.isArray(data)) return []
     return data.filter(row => Array.isArray(row) && typeof row[0] === 'string' &&
       typeof row[1] === 'string' && Number.isFinite(row[2]) && row[2] > Date.now()) as Entry[]

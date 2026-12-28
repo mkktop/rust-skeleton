@@ -9,11 +9,12 @@ use std::{
 };
 use tauri::ipc::Channel;
 
-static PORT: Mutex<Option<SyncSender<String>>> = Mutex::new(None);
+static PORT: Mutex<Option<SyncSender<Vec<u8>>>> = Mutex::new(None);
 const ERROR: CommandError = CommandError {
     code: "PORT",
     message: "串口不可用，请检查设备和波特率。",
 };
+const MAX_SEND: usize = 4096;
 
 #[tauri::command]
 pub async fn ports() -> Result<Vec<String>, CommandError> {
@@ -27,11 +28,14 @@ pub async fn ports() -> Result<Vec<String>, CommandError> {
 }
 
 #[tauri::command]
-pub fn serial_send(text: Option<String>) -> Result<(), CommandError> {
+pub fn serial_send(data: Option<Vec<u8>>) -> Result<(), CommandError> {
     let mut slot = PORT.lock().map_err(|_| ERROR)?;
-    if let Some(value) = text {
-        if value.len() > 4096 {
-            return Err(ERROR);
+    if let Some(value) = data {
+        if value.len() > MAX_SEND {
+            return Err(CommandError {
+                code: "PORT_DATA",
+                message: "单次最多发送 4096 字节。",
+            });
         }
         slot.as_ref()
             .ok_or(ERROR)?
@@ -47,28 +51,30 @@ pub fn serial_send(text: Option<String>) -> Result<(), CommandError> {
 pub async fn serial_connect(
     port: String,
     baud: u32,
-    events: Channel<(String, String)>,
+    events: Channel<(String, Vec<u8>)>,
 ) -> Result<(), CommandError> {
     if !(300..=4_000_000).contains(&baud) || !ports().await?.contains(&port) {
         return Err(ERROR);
     }
-    let (tx, rx) = mpsc::sync_channel::<String>(16);
+    let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(16);
     *PORT.lock().map_err(|_| ERROR)? = Some(tx);
     std::thread::spawn(move || {
-        let send = |status: &str, data: String| events.send((status.into(), data)).is_ok();
+        // Forward raw bytes. A read may end in the middle of a UTF-8 character, so only
+        // the page, which sees the whole stream, can decode it without losing text.
+        let send = |status: &str, data: &[u8]| events.send((status.into(), data.to_vec())).is_ok();
         let mut buf = [0; 4096];
         loop {
             if let Ok(mut device) = serialport::new(&port, baud)
                 .timeout(Duration::from_millis(100))
                 .open()
             {
-                if !send("connected", String::new()) {
+                if !send("connected", &[]) {
                     return;
                 }
                 loop {
                     match rx.try_recv() {
-                        Ok(text) => {
-                            if device.write_all(text.as_bytes()).is_err() {
+                        Ok(bytes) => {
+                            if device.write_all(&bytes).is_err() {
                                 break;
                             }
                         }
@@ -78,7 +84,7 @@ pub async fn serial_connect(
                     match device.read(&mut buf) {
                         Ok(0) => break,
                         Ok(n) => {
-                            if !send("data", String::from_utf8_lossy(&buf[..n]).into_owned()) {
+                            if !send("data", &buf[..n]) {
                                 return;
                             }
                         }
@@ -87,7 +93,7 @@ pub async fn serial_connect(
                     }
                 }
             }
-            if !send("retry", String::new()) {
+            if !send("retry", &[]) {
                 return;
             }
             // Never replay a stale write after reconnecting a device.

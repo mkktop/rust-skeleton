@@ -58,6 +58,8 @@ async function ask() {
   } finally { input.close() }
 }
 
+// Marks problems with the submitted options, as opposed to failures while generating.
+const invalid = message => Object.assign(Error(message), { invalid: true })
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i
 function validate(o) {
   o.platform ??= defaultPlatform
@@ -114,7 +116,7 @@ async function scaffold(o) {
   const dir = resolve(o.dir || join(root, '..', o.name))
   const local = relative(root, dir)
   if (['frontend', 'src-tauri', 'crates', 'scripts', '.git', '.github', 'docs', 'tests', 'node_modules'].includes(local.split(sep)[0].toLowerCase())) {
-    throw Error('请选择模板源码以外的目录')
+    throw invalid('请选择模板源码以外的目录')
   }
   const key = join(homedir(), '.tauri', o.id + '.key')
   if (o.keygen && (existsSync(key) || existsSync(key + '.pub'))) throw Error('已有同名密钥，已停止，未覆盖文件')
@@ -305,7 +307,7 @@ try {
   const o = desktop ? JSON.parse(readFileSync(0, 'utf8')) : args.length ? parseArgs({ options }).values : await ask()
   if (desktop) {
     o['skip-check'] = true
-    if (o.keygen && !o.password?.trim()) throw Error('请设置签名口令')
+    if (o.keygen && !o.password?.trim()) throw invalid('请设置签名口令')
   }
   if (o.help) console.log('npm run create -- --name my-tool [--mode minimal|selected|full] [--platform windows|macos|both] [--product 名称] [--id com.example.tool] [--version 0.1.0] [--dir 目录] [--example] [--modules all|none|逗号分隔列表] [--accent indigo|ocean|jade|berry|#RRGGBB] [--layout sidebar|top|single] [--home auto|home|settings|模块页] [--density compact|normal|spacious] [--radius 0-24] [--titlebar native|custom] [--effect none|mica|acrylic] [--tagline 副标题] [--no-splash] [--icon 路径] [--github-repo owner/repo] [--r2-url HTTPS目录] [--static-url HTTPS目录] [--primary github|r2|custom] [--keygen] [--git] [--skip-check]')
   else {
@@ -315,7 +317,8 @@ try {
     o.accent ||= 'indigo'
     o.tagline ??= ''
     if (!o.name) throw Error('请提供 --name')
-    validate(o)
+    try { validate(o) }
+    catch (cause) { throw invalid(cause.message) }
     await scaffold(o)
   }
 } catch (err) {
@@ -323,8 +326,7 @@ try {
     const message = err.message
     console.error(message.startsWith('已有同名密钥') ? 'KEY_EXISTS'
       : message.startsWith('目标目录已存在') ? 'EXISTS'
-      : message.startsWith('项目名') || message.startsWith('应用名称') || message.startsWith('请使用')
-        || message.startsWith('请选择') || message.startsWith('UPDATE_BASE_URL') ? 'INVALID' : 'CREATE_FAILED')
+      : err.invalid ? 'INVALID' : 'CREATE_FAILED')
   } else console.error(err.message)
   process.exitCode = 1
 }

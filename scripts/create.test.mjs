@@ -325,3 +325,18 @@ test('module management previews, resolves dependencies and refuses to overwrite
   assert.equal(json('change/template.json').mode,'minimal')
   assert.ok(!existsSync(page))
 })
+
+test('desktop reports rejected options separately from generation failures', () => {
+  const run = extra => spawnSync(process.execPath, ['scripts/create.mjs','--desktop'], {
+    encoding:'utf8',
+    input:JSON.stringify({ name:'desk-errors', product:'Errors', id:'dev.qa.errors', version:'1.0.0',
+      dir:resolve(temp,'desk-errors'), accent:'jade', modules:'none', ...extra }),
+  }).stderr.trim().split('\n').at(-1)
+  const url = 'https://updates.example.org/app'
+  for (const extra of [{ 'r2-url':url, 'static-url':url }, { 'github-repo':'owner' }, { primary:'github' },
+    { keygen:true, password:'test-only' }, { icon:'missing.png' }]) assert.equal(run(extra),'INVALID',JSON.stringify(extra))
+  const icon = join(temp,'broken-icon.png')
+  writeFileSync(icon,'invalid PNG')
+  assert.equal(run({ icon }),'CREATE_FAILED')
+  assert.ok(!existsSync(join(temp,'desk-errors')))
+})

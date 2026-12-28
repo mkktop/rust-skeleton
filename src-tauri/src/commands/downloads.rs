@@ -4,7 +4,7 @@ use super::{
     progress::Progress,
     transport::{self, Meter},
 };
-use app_core::download::range_total;
+use app_core::download::{file_name, range_total};
 use reqwest::{Url, header};
 use std::{path::PathBuf, sync::OnceLock};
 use tauri::ipc::Channel;
@@ -16,6 +16,10 @@ use tokio::{
 const FAILED: CommandError = CommandError {
     code: "TRANSFER",
     message: "下载未完成，请检查网络、目标路径或剩余空间。",
+};
+const EXISTS: CommandError = CommandError {
+    code: "DOWNLOAD_EXISTS",
+    message: "文件已存在，请使用新的文件名。",
 };
 const LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 static SLOTS: Semaphore = Semaphore::const_new(3);
@@ -142,7 +146,7 @@ pub async fn run_download(
     let mut stop = job.stop.subscribe();
     if slot.is_none() {
         let Some(file) = rfd::AsyncFileDialog::new()
-            .set_file_name("download.bin")
+            .set_file_name(file_name(job.url.path()))
             .save_file()
             .await
         else {
@@ -150,7 +154,7 @@ pub async fn run_download(
         };
         let destination = file.path().to_owned();
         if destination.exists() {
-            return Err(FAILED);
+            return Err(EXISTS);
         }
         let file = tempfile::NamedTempFile::new_in(destination.parent().ok_or(FAILED)?)
             .map_err(|_| FAILED)?;
