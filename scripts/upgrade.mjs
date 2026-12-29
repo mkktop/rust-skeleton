@@ -28,7 +28,7 @@ if (from === '--init' && !meta.files) {
   if (!from || !existsSync(join(from,'template.json')) || resolve(from) === resolve('.'))
     throw Error('npm run upgrade:template -- <新模板生成的同配置项目目录> [--apply]')
   const next = JSON.parse(read(join(from,'template.json')))
-  if ((meta.mode ?? 'full') !== (next.mode ?? 'full') || !isDeepStrictEqual(meta.modules,next.modules) || next.example !== meta.example) throw Error('模块或示例配置不同')
+  if ((meta.mode ?? 'full') !== (next.mode ?? 'full') || !isDeepStrictEqual(meta.modules.toSorted(),next.modules.toSorted()) || next.example !== meta.example) throw Error('模块或示例配置不同')
   const old = snapshot('.'), fresh = snapshot(from), edits = {}
   const conflicts = []
   for (const [file, hash] of Object.entries(fresh)) {

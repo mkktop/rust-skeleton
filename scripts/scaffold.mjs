@@ -107,6 +107,11 @@ export function specialize(ctx) {
   if (o.mode !== 'full') {
     remove('docs/DESKTOP.md','docs/SERVICES.md','docs/MODULES.md')
     if (!has('diagnostics')) remove('docs/RELIABILITY.md')
+    // Omitted guides leave plain text instead of dead links.
+    for (const name of existsSync(dest('docs')) ? readdirSync(dest('docs')) : []) {
+      edit('docs/' + name, source => source.replace(/\[([^\]]+)\]\(([\w./-]+\.md)(?:#[^)]*)?\)/g,
+        (link, title, path) => existsSync(join(dest('docs'),path)) ? link : title))
+    }
     for (const item of readdirSync(dest('src-tauri/icons'))) {
       if (/^(android|ios|Square.*|StoreLogo.png)$/.test(item)) remove('src-tauri/icons/' + item)
     }
@@ -132,8 +137,9 @@ export const digest = data => createHash('sha256').update(data.toString().replac
 export function record(dir, o) {
   const file = join(dir,'template.json')
   const meta = JSON.parse(readFileSync(file))
+  const { pubkey, ...release } = o.release
   meta.options = { name:o.name, product:o.product, id:o.id, version:o.version, platform:o.platform,
-    png:!!o.icon?.toLowerCase().endsWith('.png'), accent:o.accent, tagline:o.tagline, 'no-splash':!!o['no-splash'], display:o.display }
+    png:!!o.icon?.toLowerCase().endsWith('.png'), accent:o.accent, tagline:o.tagline, 'no-splash':!!o['no-splash'], display:o.display, release }
   meta.managed = {}
   function visit(rel) {
     for (const item of readdirSync(join(dir,rel),{ withFileTypes:true })) {

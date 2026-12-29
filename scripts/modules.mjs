@@ -40,19 +40,62 @@ if (action === 'remove') {
   }
 }
 const release = existsSync(local('release.json')) ? json(local('release.json')) : {}
+// Channels chosen at creation decide which release tools exist. release.json may be edited later.
+const channels = meta.options.release ?? release
 if (!requested.has('updater') && ids.includes('updater') &&
     (release.pubkey || release.baseUrl || release.github || release.customUrl)) {
   throw Error('更新器已有发布配置，请备份并清空 release.json 中的更新源和公钥后再移除。')
 }
+
+// Edits made by the template's own commands are not conflicts. "detach" removes added pages and
+// version bumps so a file can be compared with its baseline, "attach" applies them to new contents.
+const text = path => existsSync(local(path)) ? readFileSync(local(path),'utf8').replaceAll('\r\n','\n') : ''
+const workspace = text('Cargo.toml') ? parse(text('Cargo.toml')).workspace?.package?.version : undefined
+const handlers = /^[ \t]*commands::page_(\w+)::summarize_\1,\n/gm
+const pageModules = /^\/\/ Page: [a-z0-9-]+\npub mod page_\w+;\n/gm
+const commands = (text('src-tauri/src/lib.rs').match(handlers) ?? []).join('')
+const registries = ['src-tauri/src/commands/mod.rs','crates/app-core/src/lib.rs']
+const core = '\n[dependencies.app-core]\npath = "../crates/app-core"\n'
+function lock(source, version, link) {
+  return source.replace(/^\[\[package\]\]\n(?:[^\n]+\n)+/gm, block => {
+    const name = block.match(/^name = "([^"]+)"$/m)?.[1]
+    if (![meta.options.name,'app-core'].includes(name) || /^source = /m.test(block)) return block
+    block = block.replace(/^version = .*$/m, 'version = "' + version + '"')
+    if (name === 'app-core' || link === undefined) return block
+    block = block.replace(' "app-core",\n','')
+    return link ? block.replace('dependencies = [\n','dependencies = [\n "app-core",\n') : block
+  })
+}
+const linked = source => / "app-core",\n/.test(source)
+function detach(path, source, base) {
+  if (path === 'Cargo.lock') return lock(source, meta.options.version, commands ? linked(base) : undefined)
+  if (!commands) return source
+  if (path === 'src-tauri/src/lib.rs') return source.replace(handlers,'')
+  if (registries.includes(path)) {
+    source = source.replace(pageModules,'')
+    return source.trim() === base.trim() ? base : source
+  }
+  if (path === 'src-tauri/Cargo.toml' && !base.includes(core) && source.endsWith(core)) return source.slice(0,-core.length)
+  return source
+}
+function attach(path, source) {
+  if (path === 'Cargo.lock') return lock(source, workspace ?? meta.options.version, commands ? true : undefined)
+  if (!commands) return source
+  if (path === 'src-tauri/src/lib.rs') return source.replace(/^[ \t]*\/\/ pages:commands$/m, marker => commands + marker)
+  if (registries.includes(path)) return (source.trimEnd() + '\n').trimStart() + (text(path).match(pageModules) ?? []).join('')
+  if (path === 'src-tauri/Cargo.toml' && !parse(source).dependencies['app-core']) return source.trimEnd() + '\n' + core
+  return source
+}
+const notes = /^(README|AGENTS|CHANGELOG)\.md$/
 const temp = mkdtempSync(join(realpathSync(tmpdir()),'modules-'))
-function render(name, modules, mode) {
+function render(name, modules, mode, { github, baseUrl, customUrl, primary } = {}) {
   const dir = join(temp,name)
   const { name:slug, product, id, version, platform, accent, tagline, display } = meta.options
   const spec = {
     dir, name:slug, product, id, version, platform, accent, tagline, display, mode,
     icon:meta.options.png ? 'src-tauri/icons/icon.png' : undefined,
     'no-splash':!!meta.options['no-splash'], example:!!meta.example, modules:modules.join(',') || 'none',
-    'github-repo':release.github, 'r2-url':release.baseUrl, 'static-url':release.customUrl, primary:release.primary,
+    'github-repo':github, 'r2-url':baseUrl, 'static-url':customUrl, primary,
   }
   execFileSync(process.execPath,['scripts/create.mjs','--desktop'], { input:JSON.stringify(spec), stdio:['pipe','pipe','inherit'] })
   return json(join(dir,'template.json'))
@@ -61,11 +104,13 @@ function render(name, modules, mode) {
 try {
   const original = meta.originalMode ?? meta.mode
   const mode = original === 'minimal' && requested.size ? 'selected' : original
-  const before = render('before',meta.modules,meta.mode)
-  const next = render('after',[...requested],mode)
+  const before = render('before',meta.modules,meta.mode,channels)
+  const next = render('after',[...requested],mode,requested.has('updater') ? channels : {})
   next.originalMode = original
   const changes = new Map()
   const conflicts = []
+  const kept = []
+  const seen = new Map()
   for (const path of new Set([...Object.keys(before.managed), ...Object.keys(next.managed)])) {
     if (before.managed[path] === next.managed[path]) {
       // Keep the actual old baseline for unchanged, possibly customized files.
@@ -74,17 +119,30 @@ try {
       continue
     }
     const file = local(path)
-    const current = existsSync(file) ? digest(readFileSync(file)) : undefined
-    if (current === next.managed[path] && before.managed[path] !== undefined) continue
-    if (current !== meta.managed[path] || current !== before.managed[path]) {
-      conflicts.push(path)
+    const old = existsSync(file) ? readFileSync(file) : null
+    seen.set(path, old ? digest(old) : undefined)
+    // Settings and notes belong to the project. Removal of release.json was checked above.
+    if (path === 'release.json' && (old || !next.managed[path])) {
+      if (!next.managed[path] && old) changes.set(path,null)
       continue
     }
-    const contents = next.managed[path] ? readFileSync(join(temp,'after',path)) : null
-    changes.set(path,contents)
+    const base = join(temp,'before',path)
+    const current = old && next.managed[path] && existsSync(base)
+      ? digest(detach(path,text(path),readFileSync(base,'utf8').replaceAll('\r\n','\n'))) : seen.get(path)
+    if (seen.get(path) === next.managed[path] && before.managed[path] !== undefined) continue
+    if (current !== before.managed[path]) {
+      if (old && notes.test(path)) {
+        // Keep the edited copy and its old baseline.
+        if (meta.managed[path]) next.managed[path] = meta.managed[path]
+        kept.push(path)
+      } else conflicts.push(path)
+      continue
+    }
+    changes.set(path, next.managed[path] ? Buffer.from(attach(path,readFileSync(join(temp,'after',path),'utf8'))) : null)
   }
   console.log('将启用', next.enabled.join(', ') || '无')
   for (const [path,data] of changes) console.log(data ? '写入' : '删除',path)
+  for (const path of kept) console.log('保留已编辑的',path)
   if (conflicts.length) throw Error('以下文件与生成基线不同，未修改项目\n' + conflicts.join('\n'))
   if (flag === '--apply') {
     changes.set('template.json',Buffer.from(JSON.stringify(next,null,2) + '\n'))
@@ -93,7 +151,7 @@ try {
       for (const [path,data] of changes) {
         const file = local(path)
         const old = existsSync(file) ? readFileSync(file) : null
-        if (path !== 'template.json' && (old ? digest(old) : undefined) !== meta.managed[path]) throw Error('文件已变更 ' + path)
+        if (path !== 'template.json' && (old ? digest(old) : undefined) !== seen.get(path)) throw Error('文件已变更 ' + path)
         if (data) {
           mkdirSync(dirname(file),{ recursive:true })
           if (!old) {

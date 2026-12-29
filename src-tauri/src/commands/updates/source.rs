@@ -369,6 +369,8 @@ mod tests {
     #[test]
     fn slow_installers_outlive_the_metadata_deadline() {
         use std::io::{Read, Write};
+        // This test may run before anything else has selected a TLS provider.
+        crate::commands::transport::init_tls();
         let client = Client::builder().no_proxy().build().unwrap();
         tauri::async_runtime::block_on(async {
             for (deadline, complete) in [(Some(Duration::from_millis(300)), false), (None, true)] {

@@ -24,6 +24,7 @@ const errors: Record<string, string> = {
   UPDATE_CANCELLED: "Download cancelled.",
   TRANSFER: 'Download failed. Check the connection, space and file name.',
   DOWNLOAD_EXISTS: 'File already exists. Choose a new filename.',
+  DOWNLOAD_CONFLICT: 'Downloaded, but a file with the same name has appeared. Move it away and retry.',
   PORT: 'Check the port, device and baud rate.',
   PORT_DATA: 'Send up to 4096 bytes at a time.',
   SOCKET: 'Check APP_WS_URL and the connection.',

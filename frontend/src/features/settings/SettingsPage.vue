@@ -10,7 +10,7 @@ import { copyText } from '../../shared/ui/toast'
 import { preview } from '../../shared/desktop'
 import { defaults, type Preferences, type SettingsInfo } from './api'
 
-defineProps<{ info: SettingsInfo; busy: boolean }>()
+const props = defineProps<{ info: SettingsInfo; busy: boolean }>()
 const emit = defineEmits<{ update: [patch: Partial<Preferences>] }>()
 const section = defineModel<'general' | 'data' | 'support'>('section', { required: true })
 const persistent = __SETTINGS__
@@ -28,7 +28,10 @@ const themes = computed(() => [
 ] as const)
 
 function changeLocale(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
+  const select = event.target as HTMLSelectElement
+  const value = select.value
+  // Show the saved language until the new one is stored. A failed save must not leave a wrong choice.
+  select.value = props.info.preferences.locale
   if (value === 'en' || value === 'zh-CN') emit('update', { locale: value })
 }
 

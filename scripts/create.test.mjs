@@ -1,7 +1,7 @@
 import { parse } from 'smol-toml'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -180,6 +180,8 @@ test('upgrade previews changes and protects locally edited sources', () => {
   writeFileSync(next,original + '// Changed upstream\n')
   const meta = json('after/template.json')
   delete meta.files
+  // Modules added later can be listed in another order.
+  meta.modules.reverse()
   writeFileSync(join(temp,'after/template.json'),JSON.stringify(meta))
   const run = (dir,...args) => spawnSync(process.execPath,['scripts/upgrade.mjs',...args],{cwd:dir,encoding:'utf8'})
   assert.equal(run(join(temp,'after'),'--init').status,0)
@@ -324,6 +326,72 @@ test('module management previews, resolves dependencies and refuses to overwrite
   assert.equal(remove.status,0,remove.stderr)
   assert.equal(json('change/template.json').mode,'minimal')
   assert.ok(!existsSync(page))
+})
+
+test('module changes keep added pages, version bumps and edited notes', () => {
+  const project = join(temp,'grown')
+  assert.equal(make('grown','--name','grown','--modules','tray').status,0)
+  const read = path => readFileSync(join(project,path),'utf8')
+  const run = (...args) => {
+    const result = spawnSync(process.execPath,['scripts/modules.mjs',project,...args,'--apply'],{encoding:'utf8'})
+    assert.equal(result.status,0,result.stderr)
+    return result.stdout
+  }
+  const tool = (...args) => {
+    const result = spawnSync(process.execPath,args,{cwd:project,encoding:'utf8'})
+    assert.equal(result.status,0,result.stderr)
+  }
+  const locked = name => parse(read('Cargo.lock')).package.find(item => item.name === name)
+  const files = ['src-tauri/src/lib.rs','src-tauri/src/commands/mod.rs','crates/app-core/src/lib.rs','src-tauri/Cargo.toml','Cargo.lock']
+  tool('scripts/add.mjs','page','device-list','设备')
+  writeFileSync(join(project,'Cargo.toml'),read('Cargo.toml').replace('version = "0.1.0"','version = "0.2.0"'))
+  writeFileSync(join(project,'Cargo.lock'),read('Cargo.lock').replace(/(name = "(?:grown|app-core)"\nversion = )"0\.1\.0"/g,'$1"0.2.0"'))
+  writeFileSync(join(project,'README.md'),read('README.md') + '\n自己的说明\n')
+  const before = files.map(read)
+  assert.match(run('add','sqlite,downloads'),/保留已编辑的 README\.md/)
+  assert.match(read('src-tauri/src/lib.rs'),/commands::page_device_list::summarize_device_list,/)
+  assert.match(read('src-tauri/src/commands/mod.rs'),/pub mod page_device_list;/)
+  assert.match(read('crates/app-core/src/lib.rs'),/pub mod page_device_list;/)
+  assert.match(read('README.md'),/自己的说明/)
+  assert.ok(parse(read('src-tauri/Cargo.toml')).dependencies['app-core'])
+  assert.equal(locked('grown').version,'0.2.0')
+  assert.equal(locked('app-core').version,'0.2.0')
+  assert.ok(locked('grown').dependencies.includes('app-core'))
+  run('remove','sqlite,downloads,tasks,drop-files,http-client')
+  assert.deepEqual(json('grown/template.json').enabled,['tray'])
+  assert.deepEqual(files.map(read),before)
+})
+
+test('updater settings filled in later survive module changes and can be cleared for removal', () => {
+  const project = join(temp,'channel')
+  assert.equal(make('channel','--name','channel','--modules','updater').status,0)
+  const run = (...args) => spawnSync(process.execPath,['scripts/modules.mjs',project,...args,'--apply'],{encoding:'utf8'})
+  const file = join(project,'release.json')
+  const filled = JSON.stringify({ baseUrl:'', github:'org/app', pubkey:'public' }) + '\n'
+  writeFileSync(file,filled)
+  const add = run('add','tray')
+  assert.equal(add.status,0,add.stderr)
+  assert.equal(readFileSync(file,'utf8'),filled)
+  assert.match(run('remove','updater').stderr,/release\.json/)
+  assert.equal(readFileSync(file,'utf8'),filled)
+  writeFileSync(file,'{ "baseUrl": "" }\n')
+  const remove = run('remove','updater')
+  assert.equal(remove.status,0,remove.stderr)
+  assert.ok(!existsSync(file))
+  assert.deepEqual(json('channel/template.json').enabled,['tray'])
+})
+
+test('generated guides only link to files that exist', () => {
+  for (const [dir, ...args] of [['links-base','--modules','tray'],['links-diagnostics','--modules','diagnostics'],
+    ['links-github','--modules','none','--github-repo','org/app'],['links-full','--mode','full']]) {
+    assert.equal(make(dir,'--name',dir,...args).status,0)
+    const root = join(temp,dir)
+    for (const path of ['README.md','AGENTS.md',...readdirSync(join(root,'docs')).map(name => 'docs/' + name)]) {
+      for (const [, target] of readFileSync(join(root,path),'utf8').matchAll(/\]\(([^):#]+)(?:#[^)]*)?\)/g)) {
+        assert.ok(existsSync(join(root,path,'..',target)),dir + '/' + path + ' → ' + target)
+      }
+    }
+  }
 })
 
 test('desktop reports rejected options separately from generation failures', () => {
