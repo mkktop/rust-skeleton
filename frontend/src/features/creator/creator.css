@@ -119,7 +119,7 @@ footer .primary { margin-left: auto; min-width: 111px; gap: 13px; padding: 9px 1
   label, .field { gap: 5px; }
   footer { padding-block: 10px; }
 }
-select { background:var(--surface); border:1px solid var(--line); padding:10px; border-radius:8px; color:var(--ink); font:inherit; min-width:0 }
+select { height:auto; padding:10px 28px 10px 12px; font-size:14px }
 h3 { font-size:13px; margin:0 0 9px; color:var(--muted) }
 .features small { display:block; color:var(--muted); font-size:11px; margin-top:3px }
 .checks { display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px }

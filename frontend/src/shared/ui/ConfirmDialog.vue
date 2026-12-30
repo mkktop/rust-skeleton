@@ -2,7 +2,7 @@
 import { t } from '../i18n'
 import { ref, useId } from 'vue'
 
-defineProps<{ title: string; confirm: string }>()
+defineProps<{ title: string; confirm: string; danger?: boolean }>()
 defineEmits<{ confirm: [] }>()
 const dialog = ref<HTMLDialogElement>()
 const id = useId()
@@ -15,7 +15,7 @@ defineExpose({ open: () => dialog.value?.showModal() })
     <div :id="id + '-body'"><slot /></div>
     <form method="dialog">
       <button class="outline" autofocus>{{ t('取消') }}</button>
-      <button class="primary" @click="$emit('confirm')">{{ confirm }}</button>
+      <button class="primary" :class="{ danger }" @click="$emit('confirm')">{{ confirm }}</button>
     </form>
   </dialog>
 </template>

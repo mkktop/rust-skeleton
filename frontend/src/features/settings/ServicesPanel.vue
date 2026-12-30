@@ -107,7 +107,7 @@ function importSettings() {
           :placeholder="stored ? t('已保存，输入新令牌可替换') : t('输入 API 令牌')" :disabled="pending">
         <button class="outline" :disabled="pending || !secret">{{ stored ? t('替换令牌') : t('保存令牌') }}</button>
       </form>
-      <ConfirmDialog ref="removing" :title="t('移除令牌？')" :confirm="t('确认移除')" @confirm="removeToken">
+      <ConfirmDialog ref="removing" danger :title="t('移除令牌？')" :confirm="t('确认移除')" @confirm="removeToken">
         {{ t('将从系统凭据管理器删除此应用保存的令牌。') }}
       </ConfirmDialog>
     </div>

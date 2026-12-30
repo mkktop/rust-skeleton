@@ -14,7 +14,7 @@ defineProps<{ loading?: boolean; error?: string; empty: string }>()
 </template>
 
 <style scoped>
-.state { padding: 32px 12px; text-align: center; display: grid; justify-items: center; gap: 10px; font-size: 13px; }
+.state { padding: 36px 16px; text-align: center; display: grid; justify-items: center; gap: 10px; font-size: 13px; }
 .state:not([role=alert]) { color: var(--muted); }
 svg { width: 26px; height: 26px; }
 .spinner { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .7s linear infinite; }

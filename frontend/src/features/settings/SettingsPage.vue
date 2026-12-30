@@ -107,6 +107,7 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
 .sections button[aria-pressed=true] { color: var(--accent); font-weight: 600; box-shadow: 0 2px var(--accent); }
 .support { display: flex; flex-direction: column; gap: var(--gap); }
 .card { padding: 16px var(--inset); }
+.row > h2 { margin-right: auto; }
 .reset { margin-right: -10px; font-size: 12px; }
 .options { display: flex; gap: 16px; margin: 12px 0 18px; }
 .options button { flex: 1; padding: 0; min-width: 0; flex-direction: column; gap: 10px; }
@@ -149,5 +150,4 @@ const reset = ref<InstanceType<typeof ConfirmDialog>>()
 code, p { font-size: 13px; color: var(--muted); }
 code { display: block; overflow-wrap: anywhere; margin-top: 3px; }
 p { margin: 16px 0 0; }
-select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 </style>

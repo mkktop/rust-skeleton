@@ -4,6 +4,7 @@ import { localCache } from '../../frontend/src/features/tools/cache'
 import { createReader, encode, parseHex } from '../../frontend/src/features/tools/serial'
 import display from '../../frontend/display.json'
 import { palette } from '../../frontend/src/app/branding'
+import { addressName, fileSize } from '../../frontend/src/shared/format'
 
 describe('creator', () => {
   const graph = { tasks:['drop-files'], sqlite:['tasks'], 'file-tools':['drop-files'] }
@@ -67,5 +68,16 @@ describe('serial', () => {
     expect(reader.read([1],true)).toBe('01 ')
     reader.clear()
     expect(reader.read([2,3,4,5],true)).toBe('02 03 04 05\n')
+  })
+})
+
+describe('format', () => {
+  it('picks a readable unit', () => {
+    expect([0,1023,1536,3 * 1048576,5 * 1073741824].map(fileSize)).toEqual(['0 B','1023 B','1.5 KiB','3.0 MiB','5.00 GiB'])
+  })
+  it('names a download after its address and keeps malformed input readable', () => {
+    expect(addressName('https://files.example.org/a/%E6%89%8B%E5%86%8C.pdf')).toBe('手册.pdf')
+    expect(addressName('https://files.example.org/')).toBe('files.example.org')
+    expect(addressName('https://files.example.org/bad%ZZ.zip')).toBe('https://files.example.org/bad%ZZ.zip')
   })
 })

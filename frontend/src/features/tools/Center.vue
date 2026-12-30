@@ -55,8 +55,8 @@ const filtered = computed(() => rows.value.filter(row => stats.value[filter.valu
         :rows="filtered" :reset-key="filter + query" :page-size="6" :error="store.error" :empty="t('没有可显示的记录')">
         <template #default="{ row }">
           <td>{{ row.name }}</td>
-          <td><progress v-if="row.status === 'running'" :aria-label="row.name" :value="row.size ? row.processed : undefined" :max="row.size || 1"/>
-            <span v-else>{{ row.status === 'done' ? '100%' : row.size && row.processed ? Math.floor(100 * row.processed / row.size) + '%' : '—' }}</span></td>
+          <td><div class="meter"><progress v-if="row.status === 'running'" :aria-label="row.name" :value="row.size ? row.processed : undefined" :max="row.size || 1"/>
+            <span>{{ row.status === 'done' ? '100%' : row.size && row.processed ? Math.floor(100 * row.processed / row.size) + '%' : row.status === 'running' ? '' : '—' }}</span></div></td>
           <td><span class="badge" :class="row.status">{{ statusText[row.status] }}</span></td>
         </template>
         <template #fallback><button v-if="store.error" @click="store.refresh">{{ t('刷新') }}</button></template>
@@ -72,10 +72,8 @@ const filtered = computed(() => rows.value.filter(row => stats.value[filter.valu
 .statistics svg { color:var(--tone) }
 .statistics b { grid-column:span 2; font-size:26px; line-height:1.2; color:var(--ink); font-variant-numeric:tabular-nums }
 .panel-heading .field { max-width:250px; margin-left:auto; min-width:116px }
-td:first-child { overflow-wrap:anywhere; width:56% }
-td progress { width:min(14vw,160px); accent-color:var(--accent) }
-.badge { white-space:nowrap; color:var(--accent); border-radius:6px; background:color-mix(in srgb,currentColor 9%,transparent); padding:3px 7px }
-.done { color:var(--success) }
-.failed { color:var(--error) }
+td:first-child { overflow-wrap:anywhere; width:52% }
+.meter { display:flex; align-items:center; gap:9px }
+.meter progress { width:min(13vw,150px) }
 @media(max-width:650px) { .statistics { gap:6px } .statistics button { padding:10px 8px; display:flex; flex-direction:column; font-size:12px } .statistics svg { display:none } }
 </style>

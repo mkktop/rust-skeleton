@@ -21,7 +21,7 @@ watch(matches, rows => {
 })
 </script>
 <template>
-  <div class="tools-row">
+  <div class="tools-row toolbar">
     <UiField v-model="query" search :label="tr('搜索记录','Search records')" :placeholder="tr('搜索键或值','Search keys or values')"/>
     <button class="outline" :aria-pressed="!!order" @click="order = order === 1 ? -1 : order === -1 ? 0 : 1">
       <component :is="order === -1 ? ArrowDownAZ : ArrowUpAZ"/>{{ tr('按键排序','Sort by key') }}
@@ -29,19 +29,22 @@ watch(matches, rows => {
     <button v-if="matches.length" @click="selected = selected.length === matches.length ? [] : matches.map(row => row[0])">
       {{ selected.length === matches.length ? tr('取消全选','Deselect all') : tr('全选结果','Select all results') }}
     </button>
-    <button v-if="selected.length" :disabled="busy" @click="emit('remove', [...selected])">{{ t('删除') }} ({{ selected.length }})</button>
+    <button v-if="selected.length" class="danger" :disabled="busy" @click="emit('remove', [...selected])">{{ t('删除') }} ({{ selected.length }})</button>
   </div>
   <UiTable :label="label" :rows="matches" :columns="[...columns,tr('操作','Actions')]" :row-key="r => r[0]"
     :reset-key="order + query" :loading="busy && !rows.length" :empty="t('没有可显示的记录')">
     <template #default="{ row }">
-      <td v-for="(field,index) of row" :key="index"><input v-if="index === 0" v-model="selected" type="checkbox"
-        :aria-label="tr('选择 ','Select ') + field" :value="field"> {{ field }}</td>
-      <td><slot :row="row"/><button :disabled="busy" @click="emit('remove', [row[0]])">{{ t('删除') }}</button></td>
+      <td v-for="(field,index) of row" :key="index"><label v-if="index === 0"><input v-model="selected" type="checkbox"
+        :aria-label="tr('选择 ','Select ') + field" :value="field">{{ field }}</label><template v-else>{{ field }}</template></td>
+      <td><slot :row="row"/><button class="danger" :disabled="busy" @click="emit('remove', [row[0]])">{{ t('删除') }}</button></td>
     </template>
   </UiTable>
 </template>
 <style scoped>
 td { overflow-wrap:anywhere; white-space:pre-wrap }
-td:last-child { width:130px }
-td:first-child { width:27% }
+td:last-child { width:150px; white-space:nowrap }
+td:first-child { width:30% }
+label { display:flex; align-items:baseline; gap:9px }
+label input { translate:0 2px }
+.toolbar { padding:0 var(--inset) 12px }
 </style>
