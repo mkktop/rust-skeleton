@@ -21,6 +21,10 @@ const EXISTS: CommandError = CommandError {
     code: "DOWNLOAD_EXISTS",
     message: "文件已存在，请使用新的文件名。",
 };
+const CONFLICT: CommandError = CommandError {
+    code: "DOWNLOAD_CONFLICT",
+    message: "已下载完成，但目标位置出现了同名文件。请移走该文件后重试。",
+};
 const LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 static SLOTS: Semaphore = Semaphore::const_new(3);
 
@@ -28,6 +32,22 @@ struct Partial {
     file: tempfile::NamedTempFile,
     destination: PathBuf,
     etag: Option<String>,
+    complete: bool,
+}
+
+// Keep a finished file when it cannot be moved into place, so a retry does not download it again.
+fn finish(slot: &mut Option<Partial>) -> Result<(), CommandError> {
+    let part = slot.take().ok_or(FAILED)?;
+    let Err(err) = part.file.persist_noclobber(&part.destination) else {
+        return Ok(());
+    };
+    let conflict = err.error.kind() == std::io::ErrorKind::AlreadyExists;
+    *slot = Some(Partial {
+        file: err.file,
+        complete: true,
+        ..part
+    });
+    Err(if conflict { CONFLICT } else { FAILED })
 }
 
 struct Job {
@@ -162,7 +182,11 @@ pub async fn run_download(
             file,
             destination,
             etag: None,
+            complete: false,
         });
+    }
+    if slot.as_ref().is_some_and(|part| part.complete) {
+        return finish(&mut slot).map(|_| "done".into());
     }
     let result = tokio::select! {
         biased;
@@ -180,11 +204,36 @@ pub async fn run_download(
         None => Ok("paused".into()),
         Some(None) => Err(FAILED),
         Some(Some(())) => {
-            let part = slot.take().ok_or(FAILED)?;
-            part.file
-                .persist_noclobber(part.destination)
-                .map_err(|_| FAILED)?;
+            finish(&mut slot)?;
             Ok("done".into())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, io::Write};
+
+    #[test]
+    fn a_finished_download_survives_a_name_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("tool.zip");
+        let mut file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        file.write_all(b"downloaded").unwrap();
+        let mut slot = Some(Partial {
+            file,
+            destination: destination.clone(),
+            etag: None,
+            complete: false,
+        });
+        fs::write(&destination, "existing").unwrap();
+        assert_eq!(finish(&mut slot).unwrap_err().code, "DOWNLOAD_CONFLICT");
+        assert_eq!(fs::read(&destination).unwrap(), b"existing");
+        assert!(slot.as_ref().unwrap().complete);
+        fs::remove_file(&destination).unwrap();
+        finish(&mut slot).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"downloaded");
+        assert!(slot.is_none());
     }
 }
