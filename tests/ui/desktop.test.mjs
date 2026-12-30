@@ -69,7 +69,9 @@ function desktopFixture(safeMode) {
         case 'delete_credential': stored = false; return
         case 'check_service': window.check = structuredClone(args); return
         case 'download_sources': return ['https://example.invalid/notes.zip']
-        case 'run_download': return 'done'
+        case 'run_download':
+          if (window.failDownload) throw { code:'TRANSFER', message:'下载失败，请检查连接、空间和文件名。' }
+          return 'done'
         case 'ports': return window.portList ?? ['COM8']
         case 'serial_connect':
           window.serial = args.events
@@ -507,7 +509,12 @@ test('task center keeps transfers and cache state across navigation', async t =>
   await button('下载管理').click()
   await page.getByText('https://example.invalid/notes.zip', { exact: true }).waitFor()
   assert.equal(await page.getByRole('progressbar').count(),0)
+  await page.evaluate(() => { window.failDownload = true })
   await button('下载').click()
+  await page.locator('.job').getByRole('alert').getByText(/请检查连接/).waitFor()
+  await fits(page)
+  await page.evaluate(() => { window.failDownload = false })
+  await button('重试').click()
   await page.getByText(/已完成 ·/).waitFor()
   await button('串口通信').click()
   await button('刷新设备').click()

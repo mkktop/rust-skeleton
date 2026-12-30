@@ -59,14 +59,10 @@ function replaceText(next: string) {
   <dl aria-live="polite">
     <div v-for="metric in metrics" :key="metric.name" class="metric">
       <dt>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="metric.icon" /></svg>
+        <svg class="tile" viewBox="0 0 24 24" aria-hidden="true"><path :d="metric.icon" /></svg>
         {{ metric.name }}
       </dt>
       <dd>{{ metric.value === undefined ? '—' : format.format(metric.value) }}</dd>
-      <svg class="ripple" viewBox="0 0 120 80" aria-hidden="true">
-        <path v-for="i in 10" :key="i" :transform="'translate(0 ' + i * 4 + ')'"
-          d="M0 66 C51 76 41 8 75 18 S109 7 121 -4" />
-      </svg>
     </div>
   </dl>
   <section class="editor panel">
@@ -102,32 +98,16 @@ function replaceText(next: string) {
 <style scoped>
 dl, dd { margin: 0; }
 dl { display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.metric {
-  --tone: var(--accent);
-  position: relative;
-  isolation: isolate;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--tone) 2%, var(--surface)), color-mix(in srgb, var(--tone) 8%, var(--surface)));
-  box-shadow: var(--shadow);
-  padding: 18px var(--inset) 16px;
-}
-.metric:nth-child(2) { --tone: #08987d; }
-.metric:nth-child(3) { --tone: #dc881a; }
-.dark .metric:nth-child(2) { --tone: #3fcda9; }
-.dark .metric:nth-child(3) { --tone: #ffb658; }
+.metric { --tone: var(--blue); border: 1px solid var(--edge); border-radius: var(--radius); overflow: hidden; background: var(--surface); box-shadow: var(--shadow); padding: 14px var(--inset); }
+.metric:nth-child(2) { --tone: var(--green); }
+.metric:nth-child(3) { --tone: var(--orange); }
 dt, label, .tools, footer, footer span { display: flex; align-items: center; }
-dt { color: color-mix(in srgb, var(--tone) 42%, var(--ink)); font-size: 13px; font-weight: 500; gap: 8px; }
-dt svg { color: color-mix(in srgb, var(--tone) 88%, var(--ink)); }
-dd { font-size: clamp(26px, 3.6vw, 36px); font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 8px; line-height: 1.2; letter-spacing: -.7px; }
-.ripple { position: absolute; z-index: -1; right: -4px; bottom: -2px; width: 51%; height: auto; stroke: var(--tone); stroke-width: 1.1; opacity: .20; }
-.metric:nth-child(2) .ripple { transform: scaleY(.78); transform-origin: bottom; }
-.metric:nth-child(3) .ripple { transform: rotate(-10deg) translate(5%, 10%); }
+dt { color: var(--muted); font-weight: 550; gap: 9px; }
+dd { font-size: clamp(26px, 3.4vw, 34px); font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 7px; line-height: 1.2; letter-spacing: -.02em; }
 .editor { display: flex; flex-direction: column; flex: 1; container-type: inline-size; }
-.editor:has(textarea:focus) { border-color: color-mix(in srgb, var(--accent) 70%, var(--line)); box-shadow: 0 0 0 3px var(--hover); }
-.panel-heading { border-bottom: 1px solid var(--divider); padding-block: 12px; }
-label { font-weight: 600; font-size: 15px; gap: 9px; }
+.editor:has(textarea:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.panel-heading { padding-block: 11px; }
+label { font-weight: 600; font-size: 14px; gap: 9px; }
 label svg { color: var(--accent); }
 .tools { gap: 6px; }
 textarea {
@@ -135,28 +115,26 @@ textarea {
   outline: none;
   resize: none;
   background: transparent;
-  padding: 18px var(--inset);
+  padding: 4px var(--inset) 16px;
   flex: 1;
   width: 100%;
   min-height: 120px;
-  font-size: 16px;
-  line-height: 1.9;
+  font-size: 15px;
+  line-height: 1.8;
   caret-color: var(--accent);
 }
 textarea::placeholder { color: var(--muted); }
-footer { margin: 0 var(--inset); border-top: 1px solid var(--divider); padding: 14px 0; gap: 14px; flex-wrap: wrap; }
+footer { margin: 0 var(--inset); border-top: 1px solid var(--divider); padding: 11px 0; gap: 14px; flex-wrap: wrap; }
 footer span { gap: 6px; font-size: 12px; color: var(--muted); }
 footer svg { width: 14px; height: 14px; color: var(--success); }
-.hint { border-left: 1px solid var(--line); padding-left: 14px; }
 .usage { margin-left: auto; font-variant-numeric: tabular-nums; gap: 9px; }
-progress { width: 70px; height: 5px; appearance: none; }
-progress::-webkit-progress-bar { background: var(--line); border-radius: 6px; }
-progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; min-width: 2px; }
+progress { width: 70px; height: 5px; }
+progress::-webkit-progress-value { min-width: 2px; }
 @container (max-width: 530px) { .hint { display: none; } }
 @media (max-width: 860px), (max-height: 590px) {
   .metric { padding: 12px; }
   dt { font-size: 12px; gap: 5px; }
-  dt svg { width: 16px; height: 16px; }
+  dt svg.tile { width: 20px; height: 20px; padding: 4px; }
   dd { font-size: clamp(19px, 3.5vw, 26px); margin-top: 5px; }
   textarea, .panel-heading, footer { padding-block: 9px; }
 }

@@ -55,11 +55,13 @@ watch([page, () => props.resetKey, size], () => wrap.value?.scrollTo(0, 0), { fl
 <style scoped>
 .table-wrap { overflow-x: auto; border-radius: 0 0 var(--radius) var(--radius); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; font-variant-numeric: tabular-nums; }
-th { background: color-mix(in srgb, var(--background) 74%, var(--surface)); font-weight: 500; color: var(--muted); font-size: 12px; white-space: nowrap; }
-th, :slotted(td) { border-top: 1px solid var(--divider); padding: 9px 8px; vertical-align: middle; }
+th { background: var(--surface); font-weight: 600; color: var(--muted); font-size: 11px; white-space: nowrap; }
+th, :slotted(td) { padding: 9px 8px; vertical-align: middle; }
+th { padding-block: 7px; }
+:slotted(td) { border-top: 1px solid var(--divider); }
 th:first-child, :slotted(td:first-child) { padding-left: var(--inset); }
 th:last-child:not(:first-child), :slotted(td:last-child:not(:first-child)) { text-align: right; padding-right: var(--inset); }
-tbody tr:hover { background: color-mix(in srgb, var(--hover) 45%, transparent); }
-.pagination { border-top: 1px solid var(--divider); padding: 6px var(--inset); display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+tbody tr:hover { background: color-mix(in srgb, var(--fill) 45%, transparent); }
+.pagination { border-top: 1px solid var(--divider); padding: 6px var(--inset); display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .pagination span:first-child { margin-right: auto; }
 </style>

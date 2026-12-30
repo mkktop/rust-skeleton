@@ -34,9 +34,9 @@ function reload() { window.location.reload() }
 <style scoped>
 .recovery { display: flex; overflow: auto; padding: 24px; }
 .recovery-body { margin: auto; width: min(520px, 100%); }
-.actions, span { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.actions, span { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .actions { justify-content: space-between; margin-bottom: 18px; }
-h1 { font-size: 26px; }
-p { margin: 12px 0 20px; color: var(--muted); line-height: 1.85; }
-.primary { margin-top: 20px; padding: 9px 18px; }
+h1 { font-size: 26px; letter-spacing: -.02em; }
+p { margin: 12px 0 20px; color: var(--muted); line-height: 1.7; }
+.primary { margin-top: 20px; padding: 7px 20px; }
 </style>

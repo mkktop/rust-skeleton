@@ -18,7 +18,7 @@
 | 字段 | 用途 |
 | --- | --- |
 | `icon` | 指向 `frontend/src/assets/` 内的 `mark.svg` 或 `mark.png`。用于浏览器标签、侧栏和启动页 |
-| `accent` | 使用 `indigo`、`ocean`、`jade`、`berry` 或六位十六进制颜色。自定义颜色会根据明暗背景调整按钮和文字的亮度 |
+| `accent` | 使用 `blue`、`indigo`、`ocean`、`jade`、`berry` 或六位十六进制颜色。自定义颜色会根据明暗背景调整按钮和文字的亮度 |
 | `splash` | 设为 `false` 后构建产物会省略启动页标记 |
 | `tagline` | 可选的单行纯文本，最多 64 个字符。留空时只显示图标、应用名和加载指示条 |
 

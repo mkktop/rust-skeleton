@@ -69,55 +69,49 @@ onMounted(() => {
 </script>
 
 <template>
-  <section v-if="!preview" class="updates panel" :aria-label="t('应用更新')">
-    <div class="line">
+  <section v-if="!preview" class="group" :aria-label="t('应用更新')">
+    <div class="group-title">
       <h2>{{ t('应用更新') }} <small>v{{ info.version }}</small></h2>
-      <button class="outline" v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
       <button v-if="phase === 'downloading'" @click="invoke('cancel_update')">{{ t('取消下载') }}</button>
-      <span v-if="!info.updatesEnabled">{{ t('此构建未配置更新源') }}</span>
+      <button :class="['available','verified'].includes(phase) ? 'primary' : 'outline'" v-if="info.updatesEnabled" :disabled="working || busy" @click="proceed">{{ action }}</button>
     </div>
-    <template v-if="info.updatesEnabled">
-      <div class="line track">
-        <span>{{ tr('更新通道','Release channel') }}</span>
-        <div role="group" :aria-label="tr('更新通道','Release channel')">
-          <button :aria-pressed="!beta" :disabled="working" @click="selectTrack(false)">Stable</button>
-          <button :aria-pressed="beta" :disabled="working" @click="selectTrack(true)">Beta</button>
+    <div class="panel rows" aria-live="polite">
+      <div v-if="!info.updatesEnabled" class="row off">{{ t('此构建未配置更新源') }}</div>
+      <template v-else>
+        <div v-if="error || release || phase === 'current'" class="result">
+          <p v-if="error" role="alert">{{ error }}</p>
+          <p v-if="phase === 'current'">{{ t('已是最新版本') }}</p>
+          <p v-if="release"><b>{{ t('新版本 v') }}{{ release.version }}</b> <small>{{ release.source }}</small></p>
+          <p v-if="release?.notes" class="notes">{{ release.notes }}</p>
+          <div v-if="phase === 'downloading'" class="loading">
+            <progress :value="progress.total ? progress.received : undefined" :max="progress.total || 1"></progress>
+            {{ (progress.received / 1048576).toFixed(1) }} MiB
+          </div>
+          <p v-if="phase === 'verified'">{{ t('签名验证通过。安装会关闭应用，请先保存正在处理的内容。') }}</p>
         </div>
-      </div>
-      <p v-if="beta" class="hint">{{ tr('测试版可能不稳定。切回 Stable 后，只会收到版本号更高的正式版。','Beta builds may be unstable. Switching to Stable will only offer newer stable versions.') }}</p>
-      <div aria-live="polite">
-        <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="phase === 'current'">{{ t('已是最新版本') }}</p>
-        <p v-if="release">{{ t('新版本 v') }}{{ release.version }} <small>{{ release.source }}</small></p>
-        <p v-if="release?.notes" class="notes">{{ release.notes }}</p>
-        <div v-if="phase === 'downloading'" class="line">
-          <progress :value="progress.total ? progress.received : undefined" :max="progress.total || 1"></progress>
-          {{ (progress.received / 1048576).toFixed(1) }} MiB
+        <div class="row">
+          {{ tr('更新通道','Release channel') }}
+          <div class="segmented" role="group" :aria-label="tr('更新通道','Release channel')">
+            <button :aria-pressed="!beta" :disabled="working" @click="selectTrack(false)">Stable</button>
+            <button :aria-pressed="beta" :disabled="working" @click="selectTrack(true)">Beta</button>
+          </div>
         </div>
-        <p v-if="phase === 'verified'">{{ t('签名验证通过。安装会关闭应用，请先保存正在处理的内容。') }}</p>
-      </div>
-      <div class="line startup">
-        {{ t('启动时自动检查更新') }}
-        <UiSwitch :label="t('启动时自动检查更新')" :model-value="info.preferences.checkOnStartup" :disabled="busy"
-          @update:model-value="emit('update', { checkOnStartup: $event })" />
-      </div>
-    </template>
+        <div class="row">
+          {{ t('启动时自动检查更新') }}
+          <UiSwitch :label="t('启动时自动检查更新')" :model-value="info.preferences.checkOnStartup" :disabled="busy"
+            @update:model-value="emit('update', { checkOnStartup: $event })" />
+        </div>
+      </template>
+    </div>
+    <p v-if="info.updatesEnabled && beta">{{ tr('测试版可能不稳定。切回 Stable 后，只会收到版本号更高的正式版。','Beta builds may be unstable. Switching to Stable will only offer newer stable versions.') }}</p>
   </section>
 </template>
 
 <style scoped>
-.track { margin-top:14px }
-.track div { background:var(--background); border-radius:9px; padding:3px }
-.track [aria-pressed=true] { color:var(--accent); background:var(--surface); box-shadow:var(--shadow); border-color:var(--line) }
-.hint { color:var(--muted); font-size:13px }
-.line { flex-wrap:wrap }
-.updates { padding: 16px var(--inset); }
-.line { display: flex; align-items: center; gap: 10px; }
-.line { justify-content: space-between; }
-span, small, .notes { color: var(--muted); font-size: 13px; font-weight: normal; }
-small { margin-left: 6px; }
-.startup { border-top: 1px solid var(--divider); margin-top: 14px; padding-top: 14px; }
+.off, small, .notes { color: var(--muted); }
+.result { display: grid; gap: 7px; }
+.loading { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
 progress { flex: 1; }
-p { margin: 10px 0; }
+b { font-weight: 600; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
 </style>

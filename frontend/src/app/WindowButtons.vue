@@ -22,6 +22,6 @@ defineExpose({ control })
 </template>
 <style scoped>
 div { display:flex; align-self:stretch; margin-right:calc(-1 * var(--pad)) }
-button { border-radius:0; width:clamp(30px,5vw,46px); padding:0 }
+button { border-radius:0; color:var(--ink); width:clamp(30px,5vw,46px); padding:0 }
 button:last-child:hover { color:white; background:#c42b1c }
 </style>

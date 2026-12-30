@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { errorMessage } from '../../shared/desktop'
+import { fileSize as size } from '../../shared/format'
 import UiTable from '../../shared/ui/UiTable.vue'
 import UiIcon from '../../shared/ui/UiIcon.vue'
 import type { Desktop } from './useDesktop'
@@ -21,7 +22,6 @@ const waiting = ref(false)
 const pending = computed(() => items.value.filter(f => ['ready', 'failed', 'cancelled'].includes(f.status)).length)
 const skipped = ref(props.skipped)
 const number = computed(() => new Intl.NumberFormat(locale.value))
-const size = (n: number) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB'
 let unlisten: UnlistenFn | undefined
 let disposed = false
 
@@ -86,8 +86,8 @@ onUnmounted(() => {
     <span class="pick"><UiIcon name="folder"/>{{ t('选择文件') }}</span>
   </button>
   <div v-if="fileTools" class="actions">
-    <button class="outline" :disabled="waiting" @click="action('pick_folder')">{{ t('选择文件夹') }}</button>
-    <button class="outline" :disabled="waiting || !items.length" @click="action('copy_files')">{{ t('批量复制') }}</button>
+    <button class="outline" :disabled="waiting" @click="action('pick_folder')"><UiIcon name="folder"/>{{ t('选择文件夹') }}</button>
+    <button class="outline" :disabled="waiting || !items.length" @click="action('copy_files')"><UiIcon name="copy"/>{{ t('批量复制') }}</button>
   </div>
   <div v-if="error || store.error" class="notice" role="alert">{{ error || store.error }}<button @click="store.refresh">{{ t('刷新') }}</button></div>
   <div v-if="skipped" class="notice">{{ t('已跳过 {n} 个项目，请检查重复文件、目录和数量上限。', skipped) }}</div>
@@ -108,7 +108,8 @@ onUnmounted(() => {
         </td>
         <td>{{ size(row.size) }}</td>
         <td v-if="desktop.tasks">
-          <span :class="row.status"><UiIcon v-if="row.status === 'done'" name="check" />{{ row.status === 'done' ? number.format(row.lines) + ' ' + t('行') : labels[row.status] }}</span>
+          <span v-if="row.status === 'done'" class="result"><UiIcon name="check" />{{ number.format(row.lines) }} {{ t('行') }}</span>
+          <span v-else class="badge" :class="row.status">{{ labels[row.status] }}</span>
           <button v-if="['running','paused'].includes(row.status)" :disabled="waiting"
             @click="action('pause_task', row.id, row.status === 'running')">{{ row.status === 'paused' ? t('继续') : t('暂停') }}</button>
           <button v-if="['queued', 'running', 'paused'].includes(row.status)" :disabled="waiting"
@@ -133,27 +134,23 @@ onUnmounted(() => {
 
 <style scoped>
 .drop {
-  width: 100%; flex-shrink: 0; padding: 16px var(--inset); justify-content: flex-start; gap: 17px;
-  color: var(--accent); border: 1px dashed color-mix(in srgb, var(--accent) 48%, var(--line));
-  background: linear-gradient(105deg, color-mix(in srgb, var(--hover) 62%, var(--surface)), var(--surface));
-  border-radius: var(--radius); text-align: left;
+  width: 100%; flex-shrink: 0; padding: 18px var(--inset); justify-content: flex-start; gap: 16px; color: var(--accent);
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); background: var(--surface); border-radius: var(--radius); text-align: left;
 }
-.drop:hover:enabled { border-color: var(--accent); background: var(--hover); }
-.drop .papers { width: 58px; height: 54px; stroke-width: 1.6; }
+.drop:hover:enabled { border-color: var(--accent); background: color-mix(in srgb, var(--hover) 60%, var(--surface)); }
+.drop .papers { width: 56px; height: 52px; stroke-width: 1.6; }
 .drop b { font-size: 14px; color: var(--ink); font-weight: 600; }
-.pick { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; color: var(--ink); background: var(--surface); padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); white-space: nowrap; box-shadow: var(--shadow); }
+.pick { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; color: var(--ink); background: var(--fill); padding: 6px 14px; border-radius: var(--pill); white-space: nowrap; }
 small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .drop small { display: block; margin-top: 4px; }
-h2 small { padding: 0 6px; background: var(--hover); border-radius: 5px; color: var(--accent); font-weight: 550; }
 .actions { display: flex; gap: 5px; }
 td:not(.name) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .name { overflow-wrap: anywhere; width: 53%; }
-.name div, .done { display: flex; align-items: center; gap: 8px; }
+.name div, .result { display: flex; align-items: center; gap: 8px; }
 .name svg { color: var(--muted); width: 16px; }
-.done { color: var(--success); font-weight: 500; justify-content: end; gap: 5px; }
-.done svg { width: 15px; height: 15px; stroke-width: 2.2; }
-.failed { color: var(--error); }
-progress { display: block; width: 100%; height: 6px; margin-top: 8px; }
+.result { color: var(--success); font-weight: 500; justify-content: end; gap: 5px; }
+.result svg { width: 15px; height: 15px; stroke-width: 2.2; }
+progress { margin-top: 8px; }
 @media (max-width: 640px) {
   .drop { padding: 15px; gap: 11px; }
   .drop .papers { width: 42px; height: 42px; }
