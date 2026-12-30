@@ -76,10 +76,10 @@ onMounted(() => { if (!props.db || !preview) void run('list') })
 </template>
 <style scoped>
 form.tool { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px }
-form.editing { background:color-mix(in srgb,var(--hover) 55%,transparent) }
-.labelled { flex:1 1 130px }
-.tool .ttl { flex:0 1 112px }
+form.editing { background:color-mix(in srgb,var(--hover) 60%,transparent); padding-top:14px; margin-bottom:12px }
+.labelled { flex:1 1 105px }
+.tool .ttl { flex:0 1 105px }
 .actions { display:flex; gap:4px; margin-left:auto }
-form button { min-height:34px }
+form button { min-height:32px }
 input:read-only { color:var(--muted) }
 </style>

@@ -29,10 +29,10 @@ const rows = computed(() => props.companion ? snapshot.value : store.rows)
 const query = ref('')
 const filter = ref(0)
 const stats = computed(() => [
-  { title:tr('全部任务','All tasks'), icon:Layers, color:'var(--accent)', match: () => true },
-  { title:tr('进行中','Active'), icon:Activity, color:'var(--accent)', match:(r:Task) => active(r.status) },
-  { title:t('已完成'), icon:CircleCheck, color:'var(--success)', match:(r:Task) => r.status === 'done' },
-  { title:tr('失败','Failed'), icon:CircleAlert, color:'var(--error)', match:(r:Task) => r.status === 'failed' },
+  { title:tr('全部任务','All tasks'), icon:Layers, color:'var(--grey)', match: () => true },
+  { title:tr('进行中','Active'), icon:Activity, color:'var(--blue)', match:(r:Task) => active(r.status) },
+  { title:t('已完成'), icon:CircleCheck, color:'var(--green)', match:(r:Task) => r.status === 'done' },
+  { title:tr('失败','Failed'), icon:CircleAlert, color:'var(--red)', match:(r:Task) => r.status === 'failed' },
 ])
 const filtered = computed(() => rows.value.filter(row => stats.value[filter.value].match(row)
   && row.name.toLowerCase().includes(query.value.trim().toLowerCase())))
@@ -42,7 +42,7 @@ const filtered = computed(() => rows.value.filter(row => stats.value[filter.valu
     <div class="statistics">
       <button v-for="(stat, i) in stats" :key="i" class="panel" :style="{ '--tone':stat.color }"
         :aria-pressed="filter === i" @click="filter = i">
-        <component :is="stat.icon"/>{{ stat.title }}<b>{{ rows.filter(stat.match).length }}</b>
+        <component :is="stat.icon" class="tile"/><b>{{ rows.filter(stat.match).length }}</b><span>{{ stat.title }}</span>
       </button>
     </div>
     <section class="panel">
@@ -67,13 +67,15 @@ const filtered = computed(() => rows.value.filter(row => stats.value[filter.valu
 </template>
 <style scoped>
 .statistics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap) }
-.statistics button { display:grid; grid-template-columns:18px 1fr; gap:6px; text-align:left; padding:14px var(--inset); color:var(--muted) }
-.statistics button[aria-pressed=true] { border-color:var(--tone); background:color-mix(in srgb,var(--tone) 5%,var(--surface)) }
-.statistics svg { color:var(--tone) }
-.statistics b { grid-column:span 2; font-size:26px; line-height:1.2; color:var(--ink); font-variant-numeric:tabular-nums }
+.statistics button { display:grid; grid-template-columns:auto 1fr; gap:9px 0; text-align:left; padding:13px 15px 11px; border-color:var(--edge); border-radius:var(--radius); color:var(--muted); font-weight:550 }
+.statistics button:hover:enabled { background:color-mix(in srgb,var(--surface) 95%,var(--ink)) }
+.statistics button[aria-pressed=true] { color:var(--ink); border-color:var(--tone); box-shadow:0 0 0 1px var(--tone),var(--shadow) }
+.statistics svg { width:30px; height:30px; padding:6px; border-radius:50% }
+.statistics b { font-size:26px; line-height:30px; font-weight:700; text-align:right; color:var(--ink); font-variant-numeric:tabular-nums }
+.statistics span { grid-column:span 2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .panel-heading .field { max-width:250px; margin-left:auto; min-width:116px }
 td:first-child { overflow-wrap:anywhere; width:52% }
 .meter { display:flex; align-items:center; gap:9px }
 .meter progress { width:min(13vw,150px) }
-@media(max-width:650px) { .statistics { gap:6px } .statistics button { padding:10px 8px; display:flex; flex-direction:column; font-size:12px } .statistics svg { display:none } }
+@media(max-width:650px) { .statistics { gap:6px } .statistics button { padding:9px; font-size:12px; gap:5px 0 } .statistics svg { width:24px; height:24px; padding:5px } .statistics b { font-size:20px; line-height:24px } }
 </style>

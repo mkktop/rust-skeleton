@@ -117,12 +117,12 @@ function clear() {
 </template>
 <style scoped>
 .settings { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px }
-.settings > button { min-height:34px; min-width:72px; margin-left:auto }
+.settings > button { min-height:32px; min-width:72px; margin-left:auto }
 .settings p { align-self:center }
 .port { flex:1 1 150px; max-width:240px }
 .port > div { display:flex; gap:6px }
 .baud { width:112px }
-.message { flex:1 1 180px }
+.message { flex:1 1 130px }
 .tools-row label { display:flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap }
 .tool [role=alert] { color:var(--error) }
 </style>

@@ -9,8 +9,8 @@ defineEmits<{ 'update:modelValue': [value: boolean] }>()
 </template>
 
 <style scoped>
-button { flex: none; justify-content: flex-start; width: 36px; padding: 2px; border-radius: 20px; background: #8993aa; }
+button { flex: none; justify-content: flex-start; width: 42px; height: 24px; padding: 2px; border-radius: 20px; background: color-mix(in srgb, var(--grey) 55%, var(--surface)); }
 button[aria-checked=true] { background: var(--primary); }
-button::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: white; transition: transform .15s; }
-button[aria-checked=true]::after { transform: translateX(14px); }
+button::after { content: ""; width: 23px; height: 18px; border-radius: 20px; background: white; box-shadow: 0 1px 3px #00000038; transition: transform .2s cubic-bezier(.3,.8,.4,1); }
+button[aria-checked=true]::after { transform: translateX(13px); }
 </style>

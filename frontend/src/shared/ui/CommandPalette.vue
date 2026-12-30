@@ -59,14 +59,17 @@ function choose(index: number) {
   </dialog>
 </template>
 <style scoped>
-dialog { inset: 12vh 0 auto; margin:auto; width:min(480px,90vw); padding:0; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 18px 70px #0d163c42 }
-dialog::backdrop { background:#10183066 }
-label { padding:16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line) }
-label input { flex:1; background:transparent; border:0; box-shadow:none!important }
+dialog { inset:12vh 0 auto; margin:auto; width:min(540px,90vw); padding:0; border-radius:calc(var(--radius) + 9px); background:color-mix(in srgb,var(--surface) 95%,transparent); -webkit-backdrop-filter:blur(34px) saturate(1.7); backdrop-filter:blur(34px) saturate(1.7); overflow:hidden }
+dialog::backdrop { background:#00000026 }
+label { padding:15px 18px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--divider) }
+label svg { width:21px; height:21px; color:var(--muted) }
+label input { flex:1; background:transparent!important; border:0!important; box-shadow:none!important; font-size:19px!important }
+kbd { color:var(--muted) }
 div { max-height:55vh; overflow:auto; padding:8px }
-button { width:100%; justify-content:flex-start; padding:10px; color:var(--ink); font-size:14px }
-button[aria-selected=true] { background:var(--hover); color:var(--accent) }
+button { width:100%; justify-content:flex-start; padding:7px 11px; color:var(--ink); border-radius:min(var(--radius),10px) }
+button[aria-selected=true], button[aria-selected=true]:hover:enabled { background:var(--primary); color:white }
 button svg { margin-left:auto }
-small { color:var(--muted); min-width:74px; text-align:left }
-p { text-align:center; padding:18px }
+small { color:var(--muted); min-width:64px; text-align:left; font-size:12px }
+[aria-selected=true] small { color:inherit }
+p { text-align:center; padding:18px; color:var(--muted) }
 </style>

@@ -82,7 +82,7 @@ function command(id: string) {
     glass: !macOS && display.effect !== 'none' }]" :style="style">
     <nav v-if="appearance.layout !== 'single'" :aria-label="t('侧边栏')" class="sidebar" :class="{ narrow:narrowNav }">
       <div class="brand">
-        <img :src="mark" alt="" width="32" height="32">
+        <img :src="mark" alt="" width="28" height="28">
         <strong :title="product">{{ product }}</strong>
       </div>
       <div v-for="group in groups" :key="group.label" class="nav-group" :class="{ 'nav-footer':group.label === t('系统') }">
@@ -103,17 +103,18 @@ function command(id: string) {
         :aria-label="preferences.collapsed ? t('展开侧边栏') : t('收起侧边栏')"
         @click="update({ collapsed: !preferences.collapsed })"><UiIcon name="panel" /></button>
       <img v-else :src="mark" alt="" width="24" height="24">
-      <span class="trail" aria-hidden="true">{{ current.group }}<UiIcon name="next" /></span>
       <h1>{{ current.label }}</h1>
+      <div class="bar-group">
+        <button v-if="desktop?.tray" class="icon-button" :aria-label="hideLabel" :title="hideLabel" @click="hide">
+          <UiIcon name="tray" />
+        </button>
+        <button class="icon-button" :disabled="busy || !info" :aria-label="dark ? t('切换至浅色') : t('切换至深色')"
+          :title="dark ? t('切换至浅色') : t('切换至深色')" @click="update({ theme: dark ? 'light' : 'dark' })">
+          <UiIcon :name="dark ? 'sun' : 'moon'" />
+        </button>
+      </div>
       <button class="quick-search" :title="tr('搜索页面或操作','Search pages and actions') + ' (' + shortcut + ')'"
-        :aria-label="tr('命令面板','Command palette')" @click="palette?.open()"><Search/><kbd>{{ shortcut }}</kbd></button>
-      <button v-if="desktop?.tray" class="icon-button" :aria-label="hideLabel" :title="hideLabel" @click="hide">
-        <UiIcon name="tray" />
-      </button>
-      <button class="icon-button" :disabled="busy || !info" :aria-label="dark ? t('切换至浅色') : t('切换至深色')"
-        :title="dark ? t('切换至浅色') : t('切换至深色')" @click="update({ theme: dark ? 'light' : 'dark' })">
-        <UiIcon :name="dark ? 'sun' : 'moon'" />
-      </button>
+        :aria-label="tr('命令面板','Command palette')" @click="palette?.open()"><Search/><span>{{ tr('搜索','Search') }}</span><kbd>{{ shortcut }}</kbd></button>
       <WindowButtons v-if="!macOS && display.titlebar === 'custom' && !preview" ref="controls"/>
     </header>
     <main ref="content">

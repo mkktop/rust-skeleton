@@ -44,7 +44,7 @@ async function ask() {
     console.log('可选模块 ' + modules.join(', '))
     const selected = mode === 'minimal' ? 'none' : await field('模块（逗号分隔，all 全选，none 不选）', mode === 'full' ? 'all' : preset)
     const icon = await field('图标文件（PNG 或 SVG，留空使用默认图标）')
-    const accent = await field('配色（indigo、ocean、jade、berry 或 #RRGGBB）', 'indigo')
+    const accent = await field('配色（blue、indigo、ocean、jade、berry 或 #RRGGBB）', 'blue')
     const hideSplash = await yes('关闭启动页')
     const tagline = hideSplash ? '' : await field('启动页副标题（选填）')
     const github = mode === 'minimal' ? '' : await field('GitHub Releases 公开仓库（owner/repo，选填）')
@@ -314,7 +314,7 @@ try {
     o.product ||= o.name
     o.id ||= 'com.example.' + o.name
     o.version ||= '0.1.0'
-    o.accent ||= 'indigo'
+    o.accent ||= 'blue'
     o.tagline ??= ''
     if (!o.name) throw Error('请提供 --name')
     try { validate(o) }

@@ -51,7 +51,10 @@ const matches = computed(() => projects.value.filter(p => p.name.includes(query.
 
 - [设置页](../frontend/src/features/settings/SettingsPage.vue) 按用途提供 `general`（常规）、`data`（数据与服务）、`support`（更新与诊断）三个插槽。更新组件在切换分组时保持挂载，以便执行启动检查。
 - 筛选表格时将所有筛选条件合并为 `resetKey`。翻页或更改筛选条件后，表格滚回顶部。
-- 使用 [style.css](../frontend/src/app/style.css) 中的 `.panel`、`.panel-heading`、`.primary`、`.outline`、`.danger` 和 `.icon-button` 保持控件一致。表单区放进 `.tool`，带标题的输入项使用 `.labelled`，输入框、下拉框和按钮会保持相同高度。
+- 界面采用 macOS 风格：侧栏和工具栏浮在内容之上，内容放在白色（深色模式为深灰）卡片里。灰色负责结构，主题色只用于选中项、链接和主要操作，每个区域只放一个 `.primary` 按钮。
+- 使用 [style.css](../frontend/src/app/style.css) 中的 `.panel`、`.panel-heading`、`.primary`、`.outline`、`.danger` 和 `.icon-button` 保持控件一致。不加类名的按钮是主题色文字按钮。表单区放进 `.tool`，带标题的输入项使用 `.labelled`，输入框、下拉框和按钮会保持相同高度。
+- 设置类内容使用分组：外层 `.group`，标题放在 `.group-title`，卡片写成 `class="panel rows"`，每行用 `.row` 左放名称、右放控件，补充说明写在卡片下方的 `<p>` 里。二选一或多选一使用 `.segmented`，用 `aria-pressed` 标记当前项。
+- 圆角统一取自 `--radius`、`--pill`（按钮）和 `--control`（输入框），会跟随用户的圆角设置。彩色图标块使用 `svg.tile`，用 `--tone` 指定 `--blue`、`--green`、`--orange`、`--red` 或 `--grey`。
 - 状态统一使用 `.badge`，再加上 `running`、`paused`、`done`、`failed`、`connected`、`waiting` 等状态类名。颜色之外始终保留文字。颜色优先使用 `--surface`、`--ink`、`--muted`、`--accent`、`--line` 等主题变量。
 - 侧栏在窗口宽度不超过 760 像素时自动收为图标。恢复较大尺寸后沿用用户的折叠偏好。为长文本设置换行策略，在 520 × 480 的最小窗口下检查操作区。
 - 页面切换时会保留已注册页面的草稿。长时间运行的任务应由 Rust 管理，页面重新显示时读取当前状态。

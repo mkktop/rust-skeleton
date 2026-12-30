@@ -16,12 +16,11 @@ import UiIcon from './UiIcon.vue'
 </template>
 
 <style scoped>
-.toast-host { position: fixed; inset: auto 16px calc(var(--foot, 0px) + 16px); display: flex; justify-content: center; pointer-events: none; z-index: 4; }
-.toast { pointer-events: auto; padding: 8px 8px 8px 15px; display: flex; align-items: center; gap: 10px; color: var(--surface); background: var(--ink); border-radius: 10px; box-shadow: 0 6px 24px #12143226; }
-.toast > svg { color: #50dcbc; }
-.dark .toast > svg { color: #007c63; }
-.failed > svg { color: #ff8395; }
-.toast button { color: inherit; padding: 4px; }
-.v-enter-active, .v-leave-active { transition: .16s ease; }
-.v-enter-from, .v-leave-to { transform: translateY(6px); opacity: 0; }
+.toast-host { position: fixed; inset: auto 16px calc(var(--foot, 0px) + 14px); display: flex; justify-content: center; pointer-events: none; z-index: 4; }
+.toast { pointer-events: auto; padding: 6px 6px 6px 14px; display: flex; align-items: center; gap: 9px; color: var(--ink); background: color-mix(in srgb, var(--surface) 95%, transparent); border: 1px solid var(--edge); border-radius: calc(var(--radius) * 1.7); box-shadow: var(--float); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
+.toast > svg { width: 20px; height: 20px; padding: 4px; border-radius: 50%; color: white; background: var(--green); stroke-width: 3; }
+.toast.failed > svg { background: var(--red); }
+.toast button { color: var(--muted); padding: 5px; }
+.v-enter-active, .v-leave-active { transition: .2s ease; }
+.v-enter-from, .v-leave-to { transform: translateY(8px) scale(.97); opacity: 0; }
 </style>

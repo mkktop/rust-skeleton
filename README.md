@@ -101,7 +101,7 @@ npm run dev
 | `--product` · `--id` | 窗口显示名称和唯一应用标识，分别默认为项目名和 `com.example.<项目名>` |
 | `--version` · `--dir` | 初始版本和输出目录，分别默认为 `0.1.0` 和 `../<项目名>` |
 | `--example` · `--icon` | 保留文本统计示例，或指定方形 PNG / SVG 图标。两项可独立使用 |
-| `--accent` | 主题配色，可选 `indigo`（默认）、`ocean`、`jade`、`berry` 或十六进制色值，例如 `"#067967"` |
+| `--accent` | 主题配色，可选 `blue`（默认）、`indigo`、`ocean`、`jade`、`berry` 或十六进制色值，例如 `"#067967"` |
 | `--tagline` · `--no-splash` | 设置启动页副标题，或关闭启动页 |
 | `--mode` | 生成范围，可选 `minimal`、`selected`（默认）、`full` |
 | `--modules` | 逗号分隔的模块名，或 `all`、`none`。显式指定时替换默认组合 |

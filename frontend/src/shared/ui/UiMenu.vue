@@ -56,7 +56,7 @@ function close() {
 <style scoped>
 .menu-wrap { display: flex; align-items: center; gap: 10px; }
 .menu-wrap > button { margin-left: auto; }
-[popover] { position: fixed; margin: 0; inset: auto; min-width: 144px; padding: 5px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 6px 26px #0e163326; border-radius: 10px; }
-[role=menuitem] { width: 100%; display: flex; justify-content: start; color: var(--ink); }
-[role=menuitem]:focus { outline: 0; color: var(--accent); background: var(--hover); }
+[popover] { position: fixed; margin: 0; inset: auto; min-width: 144px; padding: 5px; border-radius: min(var(--radius), 11px); }
+[role=menuitem] { width: 100%; display: flex; justify-content: start; padding: 4px 9px; color: var(--ink); border-radius: min(var(--radius), 6px); }
+[role=menuitem]:focus { outline: 0; color: white; background: var(--primary); }
 </style>

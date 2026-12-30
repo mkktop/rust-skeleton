@@ -11,12 +11,12 @@ const layouts = computed(() => [
 </script>
 <template>
   <div class="display-options">
-    <div role="group" :aria-label="tr('导航布局','Navigation')">
+    <div class="segmented" role="group" :aria-label="tr('导航布局','Navigation')">
       <button type="button" v-for="[key,name,icon] of layouts" :key="key" :aria-pressed="layout === key" @click="layout = key">
         <component :is="icon"/>{{ name }}
       </button>
     </div>
-    <div role="group" :aria-label="tr('间距','Density')">
+    <div class="segmented" role="group" :aria-label="tr('间距','Density')">
       <button type="button" v-for="[key,name] of [['compact',tr('紧凑','Compact')],['normal',tr('标准','Normal')],['spacious',tr('宽松','Spacious')]]"
         :key="key" :aria-pressed="density === key" @click="density = key">{{ name }}</button>
     </div>
@@ -24,10 +24,8 @@ const layouts = computed(() => [
   </div>
 </template>
 <style scoped>
-.display-options { display:grid; gap:12px; min-width:0 }
-div[role],label { display:flex; gap:5px; align-items:center; font-size:13px; white-space:nowrap }
-div[role] { background:var(--background); padding:4px; border-radius:9px }
-button { padding:6px 4px; flex:1; font-size:12px }
-button[aria-pressed=true] { border-color:var(--line); color:var(--accent); background:var(--surface); box-shadow:var(--shadow) }
+.display-options { display:grid; gap:10px; min-width:0 }
+label { display:flex; gap:9px; align-items:center; font-size:13px; white-space:nowrap }
+button { padding-inline:6px; font-size:12px }
 input { flex:1; min-width:40px }
 </style>

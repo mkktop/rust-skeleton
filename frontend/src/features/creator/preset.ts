@@ -7,7 +7,7 @@ export const preset = z.object({
   mode: z.enum(['minimal','selected','full']).optional(),
   platform: z.enum(['windows','macos','both']).optional(),
   modules: z.array(z.enum(keys)).max(keys.length),
-  accent: z.union([z.enum(['indigo','ocean','jade','berry']), z.string().regex(/^#[0-9a-f]{6}$/i)]),
+  accent: z.union([z.enum(['blue','indigo','ocean','jade','berry']), z.string().regex(/^#[0-9a-f]{6}$/i)]),
   example: z.boolean(), splash: z.boolean(),
   display: z.object({
     layout: z.enum(['sidebar','top','single']),

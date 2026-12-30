@@ -21,9 +21,9 @@ const id = useId()
 <style scoped>
 .field { min-width: 0; flex: 1; position: relative; }
 label, small { display: block; margin: 4px 0; }
-svg { position: absolute; left: 10px; top: 10px; pointer-events: none; color: var(--muted); width: 16px; height: 16px; }
-input { display: block; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background: var(--background); font-size: 13px; }
-input[type=search] { padding-left: 34px; }
-input:focus { background: var(--surface); }
+svg { position: absolute; left: 10px; top: 8px; pointer-events: none; color: var(--muted); width: 16px; height: 16px; }
+.field input { display: block; width: 100%; height: 32px; padding: 0 11px; }
+.field input[type=search] { padding-left: 32px; border-color: transparent; border-radius: var(--pill); background: var(--fill); }
+.field input[type=search]:focus-visible { background: var(--field); border-color: var(--accent); }
 input[aria-invalid=true] { border-color: var(--error); }
 </style>

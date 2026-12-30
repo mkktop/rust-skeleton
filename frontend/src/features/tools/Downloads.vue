@@ -88,11 +88,11 @@ async function stop(row: Job, discard: boolean) {
 
 <style scoped>
 .limit { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px }
-.limit input { width:88px; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font-size:13px }
-.job { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:10px 12px; padding:14px var(--inset); border-top:1px solid var(--divider) }
-.job > svg { width:36px; height:36px; padding:9px; border-radius:9px; color:var(--accent); background:var(--hover) }
-.job.done > svg { color:var(--success); background:color-mix(in srgb,var(--success) 11%,transparent) }
-.job.failed > svg { color:var(--error); background:color-mix(in srgb,var(--error) 10%,transparent) }
+.limit input { width:84px; height:30px; padding:0 10px }
+.job { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:10px 12px; margin:0 var(--inset); padding:13px 0; border-top:1px solid var(--divider) }
+.job > svg { width:36px; height:36px; padding:9px; border-radius:9px; color:var(--muted); background:var(--fill) }
+.job.done > svg { color:white; background:var(--green) }
+.job.failed > svg { color:white; background:var(--red) }
 .source { display:grid; gap:1px }
 .source :is(b,small) { overflow-wrap:anywhere }
 .source b { font-weight:600 }

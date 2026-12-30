@@ -25,7 +25,7 @@ const intro = computed(() => [
   [tr('确认项目配置', 'Review your project'), tr('检查保存位置，选择是否启用 Git 和应用更新。', 'Check the destination and configure Git or app updates.')],
 ][step.value])
 const colors = [
-  ['indigo', '靛紫', 'Indigo'], ['ocean', '海蓝', 'Ocean'],
+  ['blue', '亮蓝', 'Blue'], ['indigo', '靛紫', 'Indigo'], ['ocean', '海蓝', 'Ocean'],
   ['jade', '松绿', 'Jade'], ['berry', '莓红', 'Berry'],
 ] as const
 import catalog from '../../../modules.json'
@@ -35,7 +35,7 @@ const all = features.map(f => f[0])
 const initial = () => ({
   mode: 'selected' as 'minimal' | 'selected' | 'full',
   platform: macOS ? 'macos' : 'windows',
-  name: '', product: '', id: '', version: '0.1.0', accent: 'indigo', modules: resolveModules(basic, dependencies),
+  name: '', product: '', id: '', version: '0.1.0', accent: 'blue', modules: resolveModules(basic, dependencies),
   display: { ...display }, example: false, git: false, url: '', github: '', customUrl: '', primary: '', keygen: false, splash: true, tagline: '',
 })
 const form = reactive(initial())
@@ -292,7 +292,7 @@ function reset() {
             <p id="name-hint">{{ tr('项目名使用小写字母、数字和连字符。将在所选目录下创建同名文件夹。', 'Use lowercase letters, digits and hyphens. A subfolder with the project name will be created.') }}</p>
           </template>
           <template v-else-if="step === 1">
-            <div class="row brand-tabs">
+            <div class="segmented brand-tabs">
               <button type="button" :aria-pressed="!layoutTab" @click="layoutTab = false">{{ tr('图标与启动页','Icon and splash') }}</button>
               <button type="button" :aria-pressed="layoutTab" @click="layoutTab = true">{{ tr('布局与窗口','Layout and window') }}</button>
             </div>

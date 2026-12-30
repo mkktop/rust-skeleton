@@ -2,7 +2,6 @@
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { t } from '../../shared/i18n'
-import UiIcon from '../../shared/ui/UiIcon.vue'
 import { toast } from '../../shared/ui/toast'
 
 const busy = ref(false)
@@ -22,10 +21,12 @@ async function save() {
 </script>
 
 <template>
-  <section class="panel diagnostics">
-    <div class="panel-heading">
-      <h2><UiIcon name="logs" />{{ t('运行诊断') }}</h2>
-      <button class="outline" :disabled="busy" @click="save"><UiIcon name="tray" />{{ t('导出诊断报告') }}</button>
+  <section class="group">
+    <div class="panel rows">
+      <div class="row">
+        <h2>{{ t('运行诊断') }}</h2>
+        <button class="outline" :disabled="busy" @click="save">{{ t('导出诊断报告') }}</button>
+      </div>
     </div>
     <p>{{ t('本地 JSON 报告包含版本、系统类型、启动耗时和最近的异常类别，不含原始日志、路径或输入内容。') }}</p>
     <p v-if="failed" role="alert">{{ t('无法导出报告，请选择新的 JSON 文件并检查目录权限。') }}</p>
@@ -33,7 +34,5 @@ async function save() {
 </template>
 
 <style scoped>
-.diagnostics { padding-bottom: 16px; }
-p { font-size: 13px; padding: 0 var(--inset); line-height: 1.7; }
-p:not([role=alert]) { color: var(--muted); }
+h2 { font-size: 13px; font-weight: 400; }
 </style>

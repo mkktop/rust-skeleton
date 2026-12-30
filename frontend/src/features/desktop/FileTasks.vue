@@ -134,15 +134,13 @@ onUnmounted(() => {
 
 <style scoped>
 .drop {
-  width: 100%; flex-shrink: 0; padding: 16px var(--inset); justify-content: flex-start; gap: 17px;
-  color: var(--accent); border: 1px dashed color-mix(in srgb, var(--accent) 48%, var(--line));
-  background: linear-gradient(105deg, color-mix(in srgb, var(--hover) 62%, var(--surface)), var(--surface));
-  border-radius: var(--radius); text-align: left;
+  width: 100%; flex-shrink: 0; padding: 18px var(--inset); justify-content: flex-start; gap: 16px; color: var(--accent);
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); background: var(--surface); border-radius: var(--radius); text-align: left;
 }
-.drop:hover:enabled { border-color: var(--accent); background: var(--hover); }
-.drop .papers { width: 58px; height: 54px; stroke-width: 1.6; }
+.drop:hover:enabled { border-color: var(--accent); background: color-mix(in srgb, var(--hover) 60%, var(--surface)); }
+.drop .papers { width: 56px; height: 52px; stroke-width: 1.6; }
 .drop b { font-size: 14px; color: var(--ink); font-weight: 600; }
-.pick { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; color: var(--ink); background: var(--surface); padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); white-space: nowrap; box-shadow: var(--shadow); }
+.pick { display: inline-flex; gap: 7px; align-items: center; margin-left: auto; color: var(--ink); background: var(--fill); padding: 6px 14px; border-radius: var(--pill); white-space: nowrap; }
 small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .drop small { display: block; margin-top: 4px; }
 .actions { display: flex; gap: 5px; }

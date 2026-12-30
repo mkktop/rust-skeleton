@@ -18,6 +18,7 @@ const dialog = ref<HTMLDialogElement>()
       <button class="icon-button" :aria-label="t('关闭')" @click="dialog?.close()"><X/></button>
     </div>
     <div v-if="active" class="body">
+      <h3>{{ tr('主题配色','Accent color') }}</h3>
       <div class="colors">
         <button v-for="(colors,key) of presets" :key="key" class="icon-button" :style="{ background: colors[0] }"
           :aria-label="String(key)" :aria-pressed="appearance.accent === key" @click="appearance.accent = key">
@@ -28,8 +29,10 @@ const dialog = ref<HTMLDialogElement>()
             @input="appearance.accent = ($event.target as HTMLInputElement).value">
         </label>
       </div>
+      <h3>{{ tr('布局','Layout') }}</h3>
       <DisplayOptions v-model:layout="appearance.layout" v-model:density="appearance.density" v-model:radius="appearance.radius"/>
-      <div class="colors">{{ tr('命令面板快捷键','Palette shortcut') }}<UiShortcut v-model="shortcut"/>
+      <h3>{{ tr('命令面板快捷键','Palette shortcut') }}</h3>
+      <div class="colors"><UiShortcut v-model="shortcut"/>
         <button v-if="shortcut !== 'Ctrl+K'" @click="shortcut = 'Ctrl+K'">{{ tr('重置','Reset') }}</button>
       </div>
       <p>{{ tr('使用 Ctrl + K 切换页面。布局和配色仅保存在当前设备。','Use Ctrl + K to switch pages. Layout and colors stay on this device.') }}</p>
@@ -37,11 +40,17 @@ const dialog = ref<HTMLDialogElement>()
   </dialog>
 </template>
 <style scoped>
-dialog { height:100%; max-height:none; margin:0 0 0 auto; padding:0; width:min(385px,95vw); border:0; background:var(--surface); color:var(--ink); box-shadow:0 0 40px #10173024 }
-dialog::backdrop { background:#10183050 }
-.body { padding:var(--inset); display:grid; gap:24px }
+dialog { height:calc(100% - 20px); max-height:none; margin:10px 10px 10px auto; padding:0; width:min(350px,calc(100vw - 20px)); border-radius:calc(var(--radius) + 7px); background:var(--background) }
+@media (prefers-reduced-motion:no-preference) { dialog[open] { animation-name:slide } }
+@keyframes slide { from { opacity:0; transform:translateX(24px) } }
+.panel-heading { padding-right:12px }
+.body { padding:0 var(--inset) var(--inset); display:grid; gap:10px }
+h3 { margin:12px 0 0; font-size:12px; font-weight:600; color:var(--muted) }
 .colors,label { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-.colors button { color:white; border-radius:50% }
-label,p { font-size:13px; color:var(--muted) }
-input { padding:0; border:0; background:none; width:32px; cursor:pointer }
+.colors .icon-button { width:26px; height:26px; color:white; border-radius:50% }
+.colors .icon-button[aria-pressed=true] { box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--accent) }
+.colors .icon-button svg { width:14px; height:14px; stroke-width:2.6 }
+label,p { font-size:12px; color:var(--muted) }
+p { margin-top:8px }
+input { padding:0; border:0; background:none; width:30px; cursor:pointer }
 </style>

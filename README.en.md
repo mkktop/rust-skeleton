@@ -103,7 +103,7 @@ The CLI installs dependencies, builds the frontend and checks the Rust workspace
 | `--product` · `--id` | Display name and application ID. Defaults are the project name and `com.example.<name>` |
 | `--version` · `--dir` | Start at `0.1.0` in a sibling directory named after the project |
 | `--example` · `--icon` | Keep the text analysis example or supply a square PNG or SVG icon. These options are independent |
-| `--accent` | Choose `indigo` (default), `ocean`, `jade`, `berry` or a hex color such as `"#067967"` |
+| `--accent` | Choose `blue` (default), `indigo`, `ocean`, `jade`, `berry` or a hex color such as `"#067967"` |
 | `--tagline` · `--no-splash` | Set the splash tagline or disable the splash screen |
 | `--mode` | Choose `minimal`, `selected` (default) or `full` |
 | `--modules` | Pass a comma-separated list, `all` or `none` to replace the default selection |

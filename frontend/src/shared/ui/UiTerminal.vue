@@ -23,15 +23,15 @@ watch([lines, follow], async () => {
   </div>
 </template>
 <style scoped>
-.terminal { color-scheme:dark; min-width:0; overflow:hidden; background:#141b2b; color:#d4e4ff; border:1px solid #2a3550; border-radius:min(var(--radius),12px) }
-.bar { display:flex; align-items:center; gap:12px; min-height:38px; padding:3px 6px 3px 14px; background:#1b2438; border-bottom:1px solid #2a3550 }
-.bar :is(span,label), .terminal p { color:#a3b7d9; font-size:12px }
+.terminal { color-scheme:dark; min-width:0; overflow:hidden; background:#18181a; color:#e8e8ed; border:1px solid #ffffff24; border-radius:min(var(--radius),12px) }
+.bar { display:flex; align-items:center; gap:12px; min-height:38px; padding:3px 6px 3px 14px; background:#242426; border-bottom:1px solid #ffffff12 }
+.bar :is(span,label), .terminal p { color:#aeaeb4; font-size:12px }
 .bar span { margin-right:auto }
 label { display:flex; align-items:center; gap:6px; white-space:nowrap }
-.bar :slotted(button) { color:#c3d3ee; padding:4px 9px; font-size:12px }
-.bar :slotted(button:hover:enabled) { color:white; background:#ffffff14 }
+.bar :slotted(button) { color:#f5f5f7; padding:3px 11px; font-size:12px }
+.bar :slotted(button:hover:enabled) { color:white; background:#ffffff1f }
 .screen { position:relative }
 .screen p { position:absolute; inset:0; display:grid; place-items:center; margin:0; padding:12px; text-align:center; pointer-events:none }
-.output { height:clamp(154px,40vh,420px); padding:10px 14px; white-space:pre; font:13px/22px "Cascadia Mono",Consolas,monospace; scrollbar-color:#40506f transparent; scrollbar-width:thin }
+.output { height:clamp(154px,40vh,420px); padding:10px 14px; white-space:pre; font:13px/22px "Cascadia Mono",Consolas,monospace; scrollbar-color:#5a5a5e transparent; scrollbar-width:thin }
 .output:focus-visible { outline-offset:-3px }
 </style>
